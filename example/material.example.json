@@ -1,0 +1,4 @@
+{
+  "serverData": "{\"ticket\": \"<你的 bd_ticket_guard_ticket>\", \"ts_sign\": \"<ts_sign>\", \"client_cert\": \"pub.BFOipmDVLh7GeB7K2VlZ57TpwlEAVISldF0zj+DyUGFdtalfNCtCu6SFFAGoWcdlC2lwKRAJ0eaolA/B/sBqr3I=\", \"aes_sign_safari\": \"AQABUtwQLyZ+gI7KR6klBdhoppvZHuJZqIP/Zl3x2aKYDFQ6EqSiUqZiROOMhU6cmQWHmmyUMKV6FmEu7mMcLAHLjB+THvfDFmIidsDIiyhtbWVsj3zVrelQvviKckH4b8AFCqcA41+Eif58JXB4YoHPsRGRrv8zAqRJlelJlnLOgZz0\", \"log_id\": \"202612061459549AE242914376708C018A\", \"create_time\": 1796540395, \"ecdh_key\": \"aGZNFDjzin1iXs2h0nUR8Fql9m/WhtId49q45K9ZLVs=\", \"origin\": \"live.douyin.com\"}",
+  "cryptData": "{\"ec_privateKey\": \"<你的 ec_privateKey PEM>\", \"ec_publicKey\": \"-----BEGIN PUBLIC KEY-----\\nMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAERToqZg1S4exngeytlZWee06cJRAFSEpXRdM4/g8lBhXbWpXzQrQrukhRQBqFnHZQtpcCkQCdHmqJQPwf7Aaq9y\\n-----END PUBLIC KEY-----\\n\", \"ec_csr\": \"\"}"
+}

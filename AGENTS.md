@@ -1,0 +1,139 @@
+# AGENTS.md
+
+给 AI Agent 的安装与使用说明。本仓库是 **douyin-open-cli 的网页端接口实现**（第三方），与抖音开放平台官方 CLI 同名不同物。
+
+**核心特性：完全不需要浏览器。** 纯 Node.js 进程直接调抖音网页端 HTTP 接口，不需要 Chrome / Playwright / 无头浏览器。
+
+## 一句话安装
+
+用户说「按下面的抖音 cli 下载指南，为这台电脑安装 douyin-open-cli 和配套 Skill，再发起扫码登录，把二维码展示给我」时，按本文的「安装 → 登录 → 展示二维码」三步做。
+
+## 安装
+
+```sh
+git clone https://github.com/xqe-bkflda/douyinopencli-reimplement.git
+cd douyinopencli-reimplement
+sh scripts/install.sh
+export PATH="$HOME/.local/bin:$PATH"
+```
+
+安装脚本做三件事：
+
+1. 把 `bin/dy.js` 包成可执行 `~/.local/bin/douyin-open-cli`（同时提供别名 `~/.local/bin/dy`）
+2. 把 `skills/douyin-open-cli/` 复制到 `~/.agents/skills/douyin-open-cli/`（Agent 的 Skill 目录，按宿主约定调整 `--skills-dir`）
+3. 不装任何第三方依赖
+
+参数：`--bin-dir PATH` 换可执行目录，`--skills-dir PATH` 换 Skill 目录，`--force` 覆盖已有安装。
+
+要求：Node.js ≥ 18（用内置 `fetch`）。Windows 用 Git Bash / WSL，或手动 `node bin/dy.js`。
+
+装完验证：
+
+```sh
+douyin-open-cli --help
+```
+
+## 登录（扫码）
+
+```sh
+douyin-open-cli login qr      # 生成二维码，输出含 qrPng 路径
+douyin-open-cli login poll    # 轮询扫码结果，成功自动存会话
+```
+
+### 展示二维码（必须照做）
+
+1. 在用户可见的消息正文里写：
+
+   请用抖音 App 的「扫一扫」扫描下面的二维码完成登录。完成后回复「已扫」，我会核对登录结果。
+
+2. **紧接着把 `qrPng` 指向的 PNG 图片直接展示出来。** 只把路径写进工具输出、代码块或折叠区**不算展示**。对话式宿主（只渲染公网 URL）打不开本地路径时，先用宿主的文件上传/产物通道把 PNG 传成可访问链接，再用该链接展示；上传失败才退回文字说明并告知展示失败。
+
+3. 展示后等用户回复「已扫」，再执行 `douyin-open-cli login poll`。
+
+4. `login poll` 返回 `status: "confirmed"` 才算登录成功。`pending` / `expired` 都不算；未确认前不要对用户说"登录成功"。
+
+二维码是短期授权信息，只展示给发起登录的用户，不公开传播。
+
+### 手机号登录（用户不愿扫码时）
+
+```sh
+douyin-open-cli login sms <手机号>
+douyin-open-cli login check <验证码> <mobile_ticket>
+```
+
+`login sms` 输出里的 `mobile_ticket` 传给 `login check`。成功后产出的验证票自动存会话。
+
+### 已有 cookie
+
+```sh
+douyin-open-cli login import /path/to/cookie.txt
+douyin-open-cli login status
+```
+
+## 常用命令
+
+全部输出 JSON。
+
+```sh
+douyin-open-cli me                              # 我的资料
+douyin-open-cli me posts 10                     # 我的作品
+douyin-open-cli search <关键词> 10              # 免登录搜索（推荐）
+douyin-open-cli search www video <关键词> 10    # 登录态搜索
+douyin-open-cli detail <视频id>
+douyin-open-cli comments <视频id> 20
+douyin-open-cli replies <视频id> <cid>
+douyin-open-cli comment <视频id> "<内容>"       # 发评论（需 DY_ECDH_KEY）
+douyin-open-cli reply <视频id> <cid> "<内容>"   # 回复评论
+douyin-open-cli upload <视频路径>               # → vid
+douyin-open-cli publish <vid> "<文案>"           # → aweme_id
+douyin-open-cli flow mine                       # 我的作品 → 各自的评论
+douyin-open-cli flow batch "<关键词>" 3 "<内容>" # 搜索 → 逐条评论
+```
+
+完整参数与输出字段读 `skills/douyin-open-cli/references/` 下的文件，一次只读需要的那个。
+
+## 环境变量
+
+| 变量 | 用途 |
+| --- | --- |
+| `DY_HOME` | 会话目录，默认 `~/.dy`（存 cookie 与验证票） |
+| `DY_ECDH_KEY` | **写操作必需**。32 字节 HKDF 密钥 base64，来源见 `references/troubleshoot.md` |
+| `DY_COOKIE` | 直接传 cookie 串，优先于会话文件 |
+| `DY_MOBILE` | 手机号 |
+| `DY_SEC_SALT` | 覆盖 secsdk 内置盐（上游轮换后用） |
+
+## 与官方 douyin-open-cli 的差异
+
+| | 本实现 | 官方 CLI |
+|---|---|---|
+| 浏览器 | **完全不需要** | 不需要 |
+| 运行时 | 纯 Node.js | Go 二进制 + PC 设备 SDK |
+| 授权 | 网页端 cookie（扫码 / 短信），1–2 小时 | OAuth，60 天 token |
+| 写接口 | ✅ 评论 / 回复 / 删评 / 上传 / 投稿 | ⛔ 已下线（28001056） |
+| AI 分身（14 条命令） | ❌ 网页端无此能力 | ✅ |
+| 令牌获取 | 扫码即得网页端 cookie | 需 OAuth 授权流程 |
+
+命令名与官方重合的部分（`login`、`me`、`profile`、`posts`、`detail`、`history`、`comments`、`replies`、`search`、`comment`、`reply`、`upload`、`publish`）语义一致，但分组更扁平：`dy <命令>` 直接调用，没有 `video list` 这种两级结构。
+
+## 上游常量会变
+
+本实现依赖抖音网页端的签名算法与内置常量（X-Bogus SDK、ticket-guard 材料、secsdk 内置盐、创作者域 appKey）。**这些上游值随时可能变**，届时会出现空结果或签名失效。
+
+判断是不是上游变了：
+
+```sh
+douyin-open-cli salt          # 校验 secsdk 内置盐是否仍被服务端接受
+```
+
+盐失效时用 `DY_SEC_SALT=<新值>` 覆盖。其它常量失效按 `references/troubleshoot.md` 的对照表逐个排查。
+
+**遇到问题欢迎提 PR**：改了哪一行、为什么改、有没有实测证据，都写进 PR 描述。已知坑（风控码表、密钥算法、守卫码）也欢迎补充进 `references/troubleshoot.md`。
+
+## 红线
+
+- 不要手搓裸请求去打业务接口（会吊销整个会话）。
+- 搜索接口绝不能加签名，加了返回空数据。
+- 写操作失败先看返回值，不要连刷。
+- 不打印、不分享 cookie、私钥、验证票、`DY_ECDH_KEY`。
+- 写操作前向用户确认目标（视频、文案、账号）。
+- 遇到风控先读 `references/troubleshoot.md`，别重试。

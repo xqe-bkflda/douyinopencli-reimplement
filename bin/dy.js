@@ -1,0 +1,254 @@
+#!/usr/bin/env node
+/**
+ * dy — 抖音命令行（网页端接口，无浏览器，纯 node）
+ *
+ * 登录:
+ *   dy login qr                     生成二维码（PNG 落盘，agent 展示给用户）
+ *   dy login poll [--timeout 秒]    轮询扫码结果，成功自动存会话
+ *   dy login sms <手机号>           发送短信验证码
+ *   dy login check <验证码>         校验验证码（产出二次验证票，写会话）
+ *   dy login import <cookie文件>    导入现有 cookie
+ *   dy login status                 查登录态
+ *
+ * 读:
+ *   dy me                           我的资料
+ *   dy me posts [条数]              我的视频列表
+ *   dy profile <sec_uid>            他人资料
+ *   dy posts <sec_uid> [--all]      他人主页作品
+ *   dy detail <视频id>              视频详情
+ *   dy history [条数]               观看历史
+ *   dy comments <视频id> [条数]     评论列表
+ *   dy replies <视频id> <评论id>    回复列表
+ *
+ * 搜索:
+ *   dy search <关键词> [条数]       免登录搜索（so.douyin）
+ *   dy search www <类型> <关键词>   登录态搜索 video|user|general|image-text
+ *
+ * 写（需 DY_ECDH_KEY）:
+ *   dy comment <视频id> "<内容>" [验证票]          发评论
+ *   dy reply <视频id> <评论cid> "<内容>" [验证票]  回复评论
+ *   dy comment del <cid>                          删评论
+ *
+ * 投稿:
+ *   dy upload <视频路径>            上传视频拿 vid
+ *   dy publish <vid> "<文案>" [标题] 投稿
+ *
+ * 编排:
+ *   dy flow mine                    我的视频 → 各自的评论
+ *   dy flow reply <视频id> <cid> "<内容>" [验证票]
+ *   dy flow batch "<关键词>" <条数> "<内容>" [验证票]   搜索→逐条评论
+ *
+ * 环境:
+ *   DY_HOME      会话目录（默认 ~/.dy）
+ *   DY_ECDH_KEY  HKDF 密钥 base64（写操作必须）
+ *   DY_COOKIE    直接传 cookie 串（优先于会话文件）
+ */
+const fs = require('fs');
+const path = require('path');
+const os = require('os');
+const C = require('../lib/sign_core.js');
+const api = require('../lib/api.js');
+
+const HOME_DIR = process.env.DY_HOME || path.join(os.homedir(), '.dy');
+fs.mkdirSync(HOME_DIR, { recursive: true });
+const OUT = o => console.log(JSON.stringify(o, null, process.stdout.isTTY ? 1 : 0));
+
+function cookieOf() {
+  if (process.env.DY_COOKIE) return process.env.DY_COOKIE;
+  const prof = api.loadProfile(HOME_DIR);
+  return prof.cookie || '';
+}
+function keyOf() {
+  const k = process.env.DY_ECDH_KEY || '';
+  if (!k) throw new Error('写操作需要 DY_ECDH_KEY（32字节 HKDF 密钥 base64，跨域存储 s_sdk_sign_data_key/web_protect.ecdh_key）');
+  return k;
+}
+const HELP = `dy — 抖音命令行（网页端接口，无浏览器，纯 node）
+
+登录:  login qr | poll | sms <手机号> | check <验证码> [mobile_ticket] | import <cookie文件> | status
+读:    me | me posts [n] | profile <sec_uid> | posts <sec_uid> [n] | detail <视频id>
+       history [n] | comments <视频id> [n] | replies <视频id> <cid> [n]
+搜索:  search <关键词> [n]              免登录（so.douyin）
+       search www <video|user|general|image-text> <关键词> [n]   登录态
+写:    comment <视频id> "<内容>" [验证票] | reply <视频id> <cid> "<内容>" [验证票] | comment del <cid>
+投稿:  upload <视频路径> | publish <vid> "<文案>" [标题]
+编排:  flow mine | flow reply <视频id> <cid> "<内容>" | flow batch "<关键词>" <条数> "<内容>"
+诊断:  salt [候选盐]                   校验 secsdk 内置盐是否仍被服务端接受
+
+环境:  DY_HOME=~/.dy  DY_ECDH_KEY=<写操作必需>  DY_COOKIE=  DY_MOBILE=  DY_SEC_SALT=
+
+详细说明见 README.md 与 skills/douyin-open-cli/。
+`;
+
+async function main() {
+  const [cmd, sub, ...rest] = process.argv.slice(2);
+  try {
+    if (!cmd || cmd === '--help' || cmd === '-h' || cmd === 'help') {
+      console.log(HELP);
+      return;
+    }
+    // ============ 登录 ============
+    if (cmd === 'login') {
+      if (sub === 'qr') {
+        const r = await api.loginQrGenerate(HOME_DIR);
+        fs.writeFileSync(path.join(HOME_DIR, 'qr.png'), Buffer.from(r.pngB64, 'base64'));
+        OUT({ ok: true, token: r.token, expire: r.expire, qrPng: path.join(HOME_DIR, 'qr.png'),
+          hint: '用抖音 App 扫这个二维码，然后执行 dy login poll' });
+      } else if (sub === 'poll') {
+        const prof = api.loadProfile(HOME_DIR);
+        if (!prof.qr || !prof.qr.token) throw new Error('先执行 dy login qr 生成二维码');
+        const r = await api.loginQrPoll(HOME_DIR, prof.qr.token, (st, err, desc) => {
+          if (st) process.stderr.write(`  status=${st} err=${err || '-'} ${desc || ''}\n`);
+        });
+        OUT(r.ok ? { ok: true, cookieKeys: r.cookieLen, profile: path.join(HOME_DIR, 'profile.json') } : r);
+      } else if (sub === 'sms') {
+        const ck = cookieOf(); if (!ck) throw new Error('无登录态：先 login qr 或 login import');
+        const r = await api.smsSend(ck, sub && rest[0] ? sub : rest[0]);
+        OUT(r);
+      } else if (sub === 'check') {
+        const ck = cookieOf(); if (!ck) throw new Error('无登录态');
+        const code = rest[0]; const mt = rest[1] || api.loadProfile(HOME_DIR).mobile_ticket || '';
+        const mobile = process.env.DY_MOBILE || '';
+        if (!mobile) throw new Error('需要 DY_MOBILE 环境变量（登录手机号）');
+        const r = await api.smsVerify(ck, code, mt, mobile);
+        if (r.ticket) { const prof = api.loadProfile(HOME_DIR); prof.verifyTicket = r.ticket; api.saveProfile(HOME_DIR, prof); }
+        OUT(r);
+      } else if (sub === 'import') {
+        const raw = fs.readFileSync(rest[0], 'utf8').replace(/\s+/g, ' ').trim();
+        const prof = api.loadProfile(HOME_DIR); prof.cookie = raw; api.saveProfile(HOME_DIR, prof);
+        OUT({ ok: true, keys: raw.split(';').length });
+      } else if (sub === 'status') {
+        const ck = cookieOf();
+        if (!ck) return OUT({ loggedIn: false });
+        try { const u = await api.profileSelf(ck); OUT({ loggedIn: !!u.nickname, nickname: u.nickname, uid: u.uid, followerCount: u.follower_count, awemeCount: u.aweme_count }); }
+        catch (e) { OUT({ loggedIn: false, err: e.message.slice(0, 120) }); }
+      } else OUT({ usage: 'dy login qr|poll|sms|check|import|status' });
+
+    // ============ 读 ============
+    } else if (cmd === 'me') {
+      const ck = cookieOf();
+      if (sub === 'posts') {
+        const prof = api.loadProfile(HOME_DIR);
+        const n = parseInt(rest[0] || '10', 10);
+        const self = await api.profileSelf(ck);
+        const d = await api.userPosts(ck, self.sec_uid, 0, n);
+        OUT({ total: (d.aweme_list || []).length, hasMore: d.has_more,
+          items: (d.aweme_list || []).map(x => ({ id: x.aweme_id, desc: (x.desc || '').slice(0, 30), digg: (x.statistics || {}).digg_count, comments: (x.statistics || {}).comment_count })) });
+      } else {
+        const u = await api.profileSelf(ck);
+        OUT({ nickname: u.nickname, uid: u.uid, secUid: u.sec_uid, followerCount: u.follower_count,
+          followingCount: u.following_count, awemeCount: u.aweme_count, totalFavorited: u.total_favorited });
+      }
+    } else if (cmd === 'profile') {
+      OUT(await api.profileOther(cookieOf(), sub));
+    } else if (cmd === 'posts') {
+      const d = await api.userPosts(cookieOf(), sub, 0, parseInt(rest[0] || '18', 10));
+      OUT({ hasMore: d.has_more, items: (d.aweme_list || []).map(x => ({ id: x.aweme_id, desc: (x.desc || '').slice(0, 40), digg: (x.statistics || {}).digg_count })) });
+    } else if (cmd === 'detail') {
+      const d = await api.awemeDetail(cookieOf(), sub);
+      const a = d.aweme_detail || {};
+      OUT({ id: a.aweme_id, desc: a.desc, author: (a.author || {}).nickname, digg: (a.statistics || {}).digg_count, comments: (a.statistics || {}).comment_count });
+    } else if (cmd === 'history') {
+      const d = await api.historyRead(cookieOf(), 0, parseInt(sub || '10', 10));
+      OUT((d.data || []).slice(0, parseInt(sub || '10', 10)).map(x => ({ id: (x.aweme_info || {}).aweme_id, desc: ((x.aweme_info || {}).desc || '').slice(0, 30) })));
+    } else if (cmd === 'comments') {
+      const d = await api.commentList(cookieOf(), sub, 0, parseInt(rest[0] || '20', 10));
+      OUT({ total: d.total, items: (d.comments || []).slice(0, parseInt(rest[0] || '20', 10)).map(c => ({ cid: c.cid, user: (c.user || {}).nickname, text: (c.text || '').slice(0, 40) })) });
+    } else if (cmd === 'replies') {
+      const d = await api.commentReplyList(cookieOf(), sub, rest[0], 0, parseInt(rest[1] || '20', 10));
+      OUT({ total: d.total, items: (d.comments || []).map(c => ({ cid: c.cid, user: (c.user || {}).nickname, text: (c.text || '').slice(0, 40) })) });
+
+    // ============ 搜索 ============
+    } else if (cmd === 'search') {
+      if (sub === 'www') {
+        // 登录态搜索；命中 verify_check（账号/IP 风控窗口）时自动回落到免登录 so.douyin
+        try {
+          const items = await api.searchWww(cookieOf(), rest[0], rest[1], parseInt(rest[2] || '10', 10));
+          OUT({ source: 'www', total: items.length, items: items.map(x => x.aweme_id ? ({ id: x.aweme_id, desc: (x.desc || '').slice(0, 40), author: (x.author || {}).nickname })
+            : ({ uid: x.uid, secUid: x.sec_uid, nickname: x.nickname, followerCount: x.follower_count })) });
+        } catch (e) {
+          if (e.code !== 'verify_check') throw e;
+          const kw = rest[1] || '';
+          OUT({ source: 'so-fallback', note: 'www 搜索处于风控窗口，已回落免登录搜索（仅视频结果）', items: await api.searchSo(kw, parseInt(rest[2] || '10', 10)) });
+        }
+      } else {
+        const kw = sub, n = parseInt(rest[0] || '10', 10);
+        OUT(await api.searchSo(kw, n));
+      }
+
+    // ============ 诊断 ============
+    } else if (cmd === 'salt') {
+      // 校验 secsdk 内置盐是否仍被服务端接受（盐轮换时用来验证候选值）
+      const salt = sub || rest[0] || C.CONST_MD5;
+      const r = await api.saltCheck(salt);
+      OUT({ ...r, current: C.CONST_MD5, envOverride: process.env.DY_SEC_SALT || null });
+
+    // ============ 写 ============
+    } else if (cmd === 'comment') {
+      keyOf();
+      if (sub === 'del') {
+        const r = await api.deleteComment(cookieOf(), rest[0]);
+        OUT(r.sc === 0 ? { ok: true } : r);
+      } else {
+        const prof = api.loadProfile(HOME_DIR);
+        const vt = rest[1] || prof.verifyTicket || '';
+        const r = await api.postComment(cookieOf(), sub, rest[0], vt, null);
+        OUT(r.cid ? { ok: true, cid: r.cid, video: 'https://www.douyin.com/video/' + sub } : r);
+      }
+    } else if (cmd === 'reply') {
+      keyOf();
+      const prof = api.loadProfile(HOME_DIR);
+      const vt = rest[2] || prof.verifyTicket || '';
+      const r = await api.postComment(cookieOf(), sub, rest[1], vt, rest[0]);
+      OUT(r.cid ? { ok: true, cid: r.cid } : r);
+
+    // ============ 投稿 ============
+    } else if (cmd === 'upload') {
+      const r = await api.videoUpload(cookieOf(), sub);
+      OUT({ ok: true, vid: r.vid });
+    } else if (cmd === 'publish') {
+      keyOf();
+      const prof = api.loadProfile(HOME_DIR);
+      const vt = rest[3] || prof.verifyTicket || '';
+      const r = await api.publishWork(cookieOf(), sub, rest[0] || '', rest[1] || rest[0] || '');
+      OUT(r.awemeId ? { ok: true, awemeId: r.awemeId } : r);
+
+    // ============ 编排 ============
+    } else if (cmd === 'flow') {
+      const prof = api.loadProfile(HOME_DIR);
+      const vtDefault = prof.verifyTicket || '';
+      if (sub === 'mine') {
+        const ck = cookieOf();
+        const self = await api.profileSelf(ck);
+        const d = await api.userPosts(ck, self.sec_uid, 0, 10);
+        for (const v of (d.aweme_list || [])) {
+          const c = await api.commentList(ck, v.aweme_id, 0, 5);
+          console.log('▶', v.aweme_id, '|', (v.desc || '').slice(0, 26), '| 评论', c.total);
+          for (const cm of (c.comments || [])) console.log('   cid', cm.cid, '|', (cm.user || {}).nickname, '|', (cm.text || '').slice(0, 24));
+        }
+      } else if (sub === 'reply') {
+        keyOf();
+        const r = await api.postComment(cookieOf(), rest[0], rest[2], rest[3] || vtDefault, rest[1]);
+        OUT(r.cid ? { ok: true, cid: r.cid } : r);
+      } else if (sub === 'batch') {
+        keyOf();
+        const kw = rest[0], n = parseInt(rest[1] || '3', 10), text = rest[2], vt = rest[3] || vtDefault;
+        const ids = await api.searchSo(kw, n);
+        console.error(`搜到 ${ids.length} 条，开始逐条评论`);
+        let ok = 0, fail = 0;
+        for (const v of ids) {
+          const r = await api.postComment(cookieOf(), v.id, text, vt, null);
+          if (r.cid) { ok++; console.log('✅', v.id, '→', r.cid, '|', v.desc.slice(0, 20)); }
+          else { fail++; console.log('✗', v.id, 'sc', r.sc, r.needVerify ? '(需二验)' : '', r.raw.slice(0, 50)); }
+          await new Promise(s => setTimeout(s, 3000));
+        }
+        OUT({ done: true, ok, fail });
+      } else OUT({ usage: 'dy flow mine|reply|batch' });
+
+    } else OUT({ usage: '见 dy.js 文件头注释；dy login|me|profile|posts|detail|history|comments|replies|search|comment|reply|upload|publish|flow' });
+  } catch (e) {
+    OUT({ error: e.message });
+    process.exitCode = 1;
+  }
+}
+main();
