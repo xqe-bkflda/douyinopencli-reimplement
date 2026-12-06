@@ -63,6 +63,31 @@ description: 使用 douyin-open-cli（抖音官方 CLI 的完整重制版，官�
 | `dy flow batch "<关键词>" <条数> "<内容>"` | 搜索 → 逐条评论 |
 | `dy salt [候选盐]` | 校验 secsdk 内置盐是否仍被服务端接受 |
 
+## 安装（AI 必读）
+
+```sh
+git clone https://github.com/xqe-bkflda/douyinopencli-reimplement.git
+cd douyinopencli-reimplement
+sh scripts/install.sh
+export PATH="$HOME/.local/bin:$PATH"
+```
+
+**不要先检查机器上有没有 Node.js。** `install.sh` 第一步就检测 `node >= 18`，没有会自动装：
+
+1. 优先用已有的 `nvm`（用户级，最灵活）
+2. 其次用系统包管理器（`apt-get` / `brew`）
+3. 都不行就从 nodejs.org 下载官方 tarball（LTS）解到 `~/.local/node`，**无需 root**
+
+装到 `~/.local/node` 的 node 不在 PATH 里也没关系——生成的 wrapper 每次执行都会自己找（先 PATH，后 `~/.local/node/bin/node`，都没有就再跑一次 `bootstrap.sh`）。
+
+只想探一下而不装：
+
+```sh
+sh scripts/bootstrap.sh --check    # 缺 node 时退出码 1
+```
+
+Windows 用 Git Bash / WSL，或直接 `node bin/dy.js`。装完验证：`douyin-open-cli --help`。
+
 ## 使用约定
 
 - 用户统一使用 `douyin-open-cli` 命令（也可用 `dy`）。一个任务固定用同一份安装，不在登录、查询、写入之间切换可执行文件。
@@ -75,6 +100,8 @@ description: 使用 douyin-open-cli（抖音官方 CLI 的完整重制版，官�
 - 不要打印、记录或分享 cookie、私钥、验证票。`DY_ECDH_KEY` 只在环境变量里用，不写进命令输出。
 - 遇到风控（`verify_check`、`4031`、`err 7`）先读 [排障](references/troubleshoot.md)，不要立刻重试连刷——连刷会吊销会话。
 - 搜索接口绝不能加签名，否则返回空数据；读接口（详情、评论列表）要带 X-Bogus。两套规则并存，别混。
+- 写操作之间保持 ≥2.5 秒间隔（工具内部另有 1 秒硬冷却兜底），失败不要连刷——连刷会吊销会话。
+- **新设备不要做太多次写操作**：新 cookie 可能每几小时就要重新扫码，满 3 天后才稳定到 60 天。新 cookie + 高频写最容易触发 IP 级风控（`4031`）。先只做读操作，确认稳定再开写。
 
 ## 环境变量
 
