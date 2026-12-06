@@ -16,6 +16,41 @@
 | 写操作守卫码 `1205` | `client-data` 的 `req_content` 格式错 | 不要改请求体结构 |
 | 读接口全失败 | cookie 过期或被吊销 | `dy login status`，必要时重新扫码 |
 | `Blocked by ArgusSecurityPlugin Sign Invalid` | secsdk 盐失效或算错 | 见「盐」 |
+| `Blocked by ArgusSecurityPlugin Uifid Not Found` | 请求没带 `uifid`（cookie 里叫 `UIFID`） | 该端点必须走 secsdk 签名，见下 |
+| `Blocked by ArgusSecurityPlugin Signature Not Found` | 带了 `uifid` 但没带 `x-secsdk-web-signature` | 同上 |
+
+## 读接口的签名分两套（2026 起）
+
+不是所有读接口都用 X-Bogus。实测矩阵：
+
+| 端点 | 签名方式 |
+| --- | --- |
+| `/aweme/v1/web/user/profile/self/` | X-Bogus |
+| `/aweme/v1/web/user/profile/other/` | X-Bogus |
+| `/aweme/v1/web/comment/list/` | X-Bogus |
+| `/aweme/v1/web/aweme/post/` | **x-secsdk-web-signature** |
+| `/aweme/v1/web/aweme/detail/` | **x-secsdk-web-signature** |
+
+`aweme/post` 与 `aweme/detail` 被 ArgusSecurityPlugin 拦：
+
+- 不带 `uifid` → `403 Blocked by ArgusSecurityPlugin Uifid Not Found`
+- 带了 `uifid` 但没签名 → `403 Blocked by ArgusSecurityPlugin Signature Not Found`
+
+签名算法（与 yt-dlp PR #17826 一致）：
+
+```
+query        = 全部业务参数 + uifid + timestamp      # 顺序即拼接顺序
+encoded      = urlencode(query)                      # percent-encode，键值都编
+x-secsdk-web-signature = md5(`${uifid}_${timestamp}_${SALT}_${encoded}`)
+```
+
+`SALT` 是 32 位大写 hex 内置盐（见「盐」一节）。`uifid` 取 cookie 里的 `UIFID`（没有则退回 `UIFID_TEMP`）。
+
+**常见坑**：query 必须包含该端点的**全部**业务参数（如 `aweme/post` 的 `sec_user_id`、`max_cursor`、`count`）。只加 `uifid` 不加其余参数，签名对不上，照样 403。
+
+请求头还要带 `x-secsdk-csrf-token: DOWNGRADE`。
+
+> 旧结论「UIFID 是两段拼接、服务端对不上」是误判。`UIFID`（320 hex）与 `UIFID_TEMP`（160 hex）本来就是两个不同的值，不存在拼接关系。
 
 ## 密钥算法（写操作）
 
