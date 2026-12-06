@@ -149,8 +149,11 @@ async function main() {
       const a = d.aweme_detail || {};
       OUT({ id: a.aweme_id, desc: a.desc, author: (a.author || {}).nickname, digg: (a.statistics || {}).digg_count, comments: (a.statistics || {}).comment_count });
     } else if (cmd === 'history') {
-      const d = await api.historyRead(cookieOf(), 0, parseInt(sub || '10', 10));
-      OUT((d.data || []).slice(0, parseInt(sub || '10', 10)).map(x => ({ id: (x.aweme_info || {}).aweme_id, desc: ((x.aweme_info || {}).desc || '').slice(0, 30) })));
+      const n = parseInt(sub || '10', 10);
+      const d = await api.historyRead(cookieOf(), 0, n);
+      // 2026 接口返回 aweme_list（旧版是 data[].aweme_info），两种都兼容
+      const raw = Array.isArray(d.aweme_list) ? d.aweme_list : (d.data || []).map(x => x.aweme_info || {});
+      OUT(raw.slice(0, n).map(x => ({ id: x.aweme_id, desc: (x.desc || '').slice(0, 30), author: ((x.author || {}).nickname || '') })));
     } else if (cmd === 'comments') {
       const d = await api.commentList(cookieOf(), sub, 0, parseInt(rest[0] || '20', 10));
       OUT({ total: d.total, items: (d.comments || []).slice(0, parseInt(rest[0] || '20', 10)).map(c => ({ cid: c.cid, user: (c.user || {}).nickname, text: (c.text || '').slice(0, 40) })) });
