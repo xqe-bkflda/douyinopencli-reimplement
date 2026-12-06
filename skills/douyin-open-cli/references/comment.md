@@ -77,7 +77,7 @@ douyin-open-cli flow batch "<关键词>" <条数> "<内容>" [验证票]
 
 - `flow mine`：我的作品 → 逐条列出评论（人类可读格式，不是 JSON）
 - `flow reply`：回复自己作品下的评论
-- `flow batch`：免登录搜索拿 N 条视频 → 逐条发同一段评论，间隔 3 秒，输出 `{done, ok, fail}`
+- `flow batch`：免登录搜索拿 N 条视频 → 逐条发同一段评论，间隔 3 秒（底层写接口另有 1 秒硬冷却），输出 `{done, ok, fail}`
 
 `flow batch` 的搜索走免登录 so 通道（稳定），评论走带签名的写通道。批量条数建议 ≤ 5，避免触发风控。
 
