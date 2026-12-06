@@ -42,12 +42,30 @@ while [ "$#" -gt 0 ]; do
   esac
 done
 
-command -v node >/dev/null 2>&1 || fail "node is required (>= 18, for built-in fetch)"
-node -e 'const v=process.versions.node.split(".")[0]; if(+v<18){console.error("node >= 18 required"); process.exit(1)}' \
-  || fail "node >= 18 is required"
-
-src_dir=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+case "$0" in
+  */*) self_dir=${0%/*} ;;
+  *)   self_dir=. ;;
+esac
+src_dir=$(CDPATH= cd -- "$self_dir/.." && pwd)
 [ -f "$src_dir/bin/dy.js" ] || fail "cannot find bin/dy.js under $src_dir"
+
+NODE_BIN=""
+find_node() {
+  if command -v node >/dev/null 2>&1; then NODE_BIN=$(command -v node); return 0; fi
+  if [ -x "${HOME:-}/.local/node/bin/node" ]; then NODE_BIN="${HOME:-}/.local/node/bin/node"; return 0; fi
+  return 1
+}
+
+if ! find_node || ! "$NODE_BIN" -e 'const v=process.versions.node.split(".")[0]; if(+v<18)process.exit(1)' 2>/dev/null; then
+  printf '%s\n' "未找到 Node.js >= 18，尝试自动安装…" >&2
+  if sh "$src_dir/scripts/bootstrap.sh" >&2; then
+    find_node || fail "Node.js 自动安装后仍找不到 node"
+  else
+    fail "Node.js >= 18 是必需的，但自动安装失败。手动装好后重跑本脚本。"
+  fi
+fi
+"$NODE_BIN" -e 'const v=process.versions.node.split(".")[0]; if(+v<18){console.error("node >= 18 required"); process.exit(1)}' \
+  || fail "node >= 18 is required"
 
 mkdir -p "$bin_dir" "$skills_dir"
 dest="${bin_dir%/}/douyin-open-cli"
@@ -66,7 +84,17 @@ write_wrapper() {
   tmp=$(mktemp "${target}.XXXXXX") || fail "cannot create temp file in $bin_dir"
   cat > "$tmp" <<EOF
 #!/bin/sh
-exec node "$src_dir/bin/dy.js" "\$@"
+# 优先用 PATH 里的 node；没有则用 bootstrap 装到 ~/.local/node 的那个
+NODE_BIN="\$(command -v node 2>/dev/null || true)"
+if [ -z "\$NODE_BIN" ] || [ ! -x "\$NODE_BIN" ]; then
+  if [ -x "${HOME:-}/.local/node/bin/node" ]; then
+    NODE_BIN="${HOME:-}/.local/node/bin/node"
+  else
+    sh "$src_dir/scripts/bootstrap.sh" >&2 || { echo "Error: node >= 18 not found and auto-install failed" >&2; exit 1; }
+    NODE_BIN="\$(command -v node 2>/dev/null || echo "${HOME:-}/.local/node/bin/node")"
+  fi
+fi
+exec "\$NODE_BIN" "$src_dir/bin/dy.js" "\$@"
 EOF
   chmod 0755 "$tmp"
   mv -f "$tmp" "$target"
