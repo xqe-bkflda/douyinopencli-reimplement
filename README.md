@@ -24,6 +24,24 @@ export PATH="$HOME/.local/bin:$PATH"
 
 安装脚本参数：`--bin-dir PATH` 换可执行目录、`--skills-dir PATH` 换 Skill 目录、`--force` 覆盖重装。Windows 用 Git Bash / WSL，或直接 `node bin/dy.js`。
 
+### 没有 Node.js 也会自动装
+
+`install.sh` 先检测 `node >= 18`，**缺了会自动装**，不用你操心：
+
+| 顺序 | 方式 | 说明 |
+|---|---|---|
+| 1 | `nvm` | 机器上已有 nvm 就直接用（用户级，最灵活） |
+| 2 | 系统包管理器 | `apt-get install nodejs` / `brew install node`（有 root/sudo 时） |
+| 3 | 官方 tarball | 从 nodejs.org 取最新 LTS，解到 `~/.local/node`，无需 root |
+
+装在 `~/.local/node` 的 node 不在 PATH 里也没关系：CLI 的 wrapper 每次执行都会自己找（先 PATH，后 `~/.local/node/bin/node`，都没有就再跑一次 bootstrap）。
+
+只想探一下不装：
+
+```sh
+sh scripts/bootstrap.sh --check    # 缺 node 时退出码 1
+```
+
 不想装也可以直接跑：
 
 ```sh
@@ -194,7 +212,8 @@ douyinopencli-reimplement/
 ├── lib/api.js         接口层：登录 / 读 / 评论 / 搜索 / 上传 / 投稿
 ├── lib/webmssdk.es5.js  抖音官方签名 SDK（VM 加载，离线出 X-Bogus）
 ├── lib/cert.b64       服务端根证书（ECDH 兜底对方公钥）
-├── scripts/install.sh 安装脚本（CLI + Skill）
+├── scripts/install.sh 安装脚本（CLI + Skill，缺 node 自动装）
+├── scripts/bootstrap.sh  Node.js ≥18 自动安装（nvm → 包管理器 → 官方 tarball）
 ├── skills/douyin-open-cli/  配套 Skill（SKILL.md + references/）
 ├── example/material.example.json  服务端材料结构样例（占位符）
 ├── AGENTS.md          给 Agent 的安装与使用说明

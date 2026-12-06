@@ -25,7 +25,23 @@ export PATH="$HOME/.local/bin:$PATH"
 
 参数：`--bin-dir PATH` 换可执行目录，`--skills-dir PATH` 换 Skill 目录，`--force` 覆盖已有安装。
 
-要求：Node.js ≥ 18（用内置 `fetch`）。Windows 用 Git Bash / WSL，或手动 `node bin/dy.js`。
+### Node.js 缺失会自动装
+
+**不用先确认机器上有没有 Node.js。** `install.sh` 第一步就检测 `node >= 18`，没有就自动装：
+
+- 优先用已有的 `nvm`（用户级，最灵活）
+- 其次用系统包管理器（`apt-get` / `brew`）
+- 都不行就从 nodejs.org 下载官方 tarball（LTS）解到 `~/.local/node`
+
+装到 `~/.local/node` 的 node 不在 PATH 里也没关系——生成的 wrapper 每次执行都会自己找：先找 PATH 里的 node，找不到就用 `~/.local/node/bin/node`，还没有就再跑一次 `bootstrap.sh`。
+
+想先探一下而不装：
+
+```sh
+sh scripts/bootstrap.sh --check    # 缺 node 时退出码 1
+```
+
+Windows 用 Git Bash / WSL，或手动 `node bin/dy.js`。
 
 装完验证：
 
