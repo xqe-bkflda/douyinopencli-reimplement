@@ -1,6 +1,6 @@
 # AGENTS.md
 
-给 AI Agent 的操作手册。本仓库是 **douyin-open-cli 的网页端接口实现**（第三方），与抖音开放平台官方 CLI 同名不同物——两者差异是给人看的，写在 `README.md` 的「与官方 CLI 的差异」一节。
+给 AI Agent 的操作手册。本仓库是 **douyin-open-cli 的第三方实现**，与抖音开放平台官方 CLI 同名不同物——官方 CLI 的写接口已下线（`28001056`），本实现功能对齐官方并补回了写能力。两者差异是给人看的，写在 `README.md` 的「与官方 CLI 的差异」一节。
 
 **核心特性：完全不需要浏览器。** 纯 Node.js 进程直接调抖音网页端 HTTP 接口，不需要 Chrome / Playwright / 无头浏览器。
 
