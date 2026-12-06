@@ -15,9 +15,10 @@
 | 写操作守卫码 `1101` | 裸请求（没带签名头） | 不要手搓裸 POST，用 CLI 命令 |
 | 写操作守卫码 `1205` | `client-data` 的 `req_content` 格式错 | 不要改请求体结构 |
 | 读接口全失败 | cookie 过期或被吊销 | `dy login status`，必要时重新扫码 |
-| `Blocked by ArgusSecurityPlugin Sign Invalid` | secsdk 盐失效或算错 | 见「盐」 |
-| `Blocked by ArgusSecurityPlugin Uifid Not Found` | 请求没带 `uifid`（cookie 里叫 `UIFID`） | 该端点必须走 secsdk 签名，见下 |
-| `Blocked by ArgusSecurityPlugin Signature Not Found` | 带了 `uifid` 但没带 `x-secsdk-web-signature` | 同上 |
+| `Blocked by ArgusSecurityPlugin Sign Invalid` | secsdk 盐算错，或签名与实际 query 不一致 | 见「盐」和「读接口的签名分两套」 |
+| `Blocked by ArgusSecurityPlugin Uifid Not Found` | query 里没有 `uifid` 参数 | 该端点必须走 secsdk 签名，见下 |
+| `Blocked by ArgusSecurityPlugin Signature Not Found` | query 里没有 `x-secsdk-web-signature` | 同上 |
+| `Blocked by ArgusSecurityPlugin Validate Error` | `uifid` 的值本身不被接受（截断/改写/随机） | 用 cookie 里的 `UIFID` 原值，见下 |
 
 ## 读接口的签名分两套（2026 起）
 
@@ -31,26 +32,39 @@
 | `/aweme/v1/web/aweme/post/` | **x-secsdk-web-signature** |
 | `/aweme/v1/web/aweme/detail/` | **x-secsdk-web-signature** |
 
-`aweme/post` 与 `aweme/detail` 被 ArgusSecurityPlugin 拦：
+`aweme/post` 与 `aweme/detail` 被 ArgusSecurityPlugin 拦。实测四种报错的准确含义：
 
-- 不带 `uifid` → `403 Blocked by ArgusSecurityPlugin Uifid Not Found`
-- 带了 `uifid` 但没签名 → `403 Blocked by ArgusSecurityPlugin Signature Not Found`
+| 情况 | 响应 |
+| --- | --- |
+| query 里没有 `uifid` | `403 ... Uifid Not Found` |
+| query 里没有 `x-secsdk-web-signature` | `403 ... Signature Not Found` |
+| 盐错，或签名与实际 query 对不上 | `403 ... Sign Invalid` |
+| `uifid` 的值不被接受 | `403 ... Validate Error` |
 
 签名算法（与 yt-dlp PR #17826 一致）：
 
 ```
-query        = 全部业务参数 + uifid + timestamp      # 顺序即拼接顺序
-encoded      = urlencode(query)                      # percent-encode，键值都编
+encoded             = urlencode(query)          # query = 实际发出的参数，含 uifid 与 timestamp
 x-secsdk-web-signature = md5(`${uifid}_${timestamp}_${SALT}_${encoded}`)
 ```
 
-`SALT` 是 32 位大写 hex 内置盐（见「盐」一节）。`uifid` 取 cookie 里的 `UIFID`（没有则退回 `UIFID_TEMP`）。
+`SALT` 是 32 位大写 hex 内置盐（见「盐」一节）。
 
-**常见坑**：query 必须包含该端点的**全部**业务参数（如 `aweme/post` 的 `sec_user_id`、`max_cursor`、`count`）。只加 `uifid` 不加其余参数，签名对不上，照样 403。
+### 三条硬规则（都实测过）
 
-请求头还要带 `x-secsdk-csrf-token: DOWNGRADE`。
+1. **签名的 query 必须和实际发出的 query 完全一致。**
+   URL 多带一个没进签名的 `count` → `Sign Invalid`；签名里带了 `count` 而 URL 没带 → `Uifid Not Found`。
+   多余的业务参数不必进签名，但一旦进签名就必须出现在 URL 里。
+2. **`uifid` 必须是服务端签发的原值**，取 cookie 的 `UIFID`（320 hex）或 `UIFID_TEMP`（160 hex）。
+   截成 160 位、去掉首字符、倒序、随机 hex → 全部 `Validate Error`。
+   服务端不校验 `uifid` 与 cookie 是否匹配，但校验它是不是自己签发过的值。
+3. **只能带一种签名。** X-Bogus 和 `x-secsdk-web-signature` 同时出现会破坏 query 与签名的一致性 → `Sign Invalid`。
 
-> 旧结论「UIFID 是两段拼接、服务端对不上」是误判。`UIFID`（320 hex）与 `UIFID_TEMP`（160 hex）本来就是两个不同的值，不存在拼接关系。
+补充：少了 `device_platform` 等公共参数不会 403，但会返回 `status_code: 5` 且 `aweme_list` 为空——空结果和 403 是两回事，别混。
+
+请求头带 `x-secsdk-csrf-token: DOWNGRADE`（实测不带头也能过，但带上更稳）。
+
+> 旧结论「UIFID 是两段拼接、服务端对不上」是误判。`UIFID`（320 hex）与 `UIFID_TEMP`（160 hex）本来就是两个不同的值，不存在拼接关系——两者都能通过校验。
 
 ## 密钥算法（写操作）
 
