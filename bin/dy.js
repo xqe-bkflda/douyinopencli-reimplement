@@ -38,6 +38,9 @@
  *   dy flow reply <视频id> <cid> "<内容>" [验证票]
  *   dy flow batch "<关键词>" <条数> "<内容>" [验证票]   搜索→逐条评论
  *
+ * 自动回复（真实浏览器内，见 scripts/auto-reply.user.js）:
+ *   dy flow auto-init              输出自动回复脚本 + ecdh_key 配对检查
+ *
  * 环境:
  *   DY_HOME      会话目录（默认 ~/.dy）
  *   DY_ECDH_KEY  HKDF 密钥 base64（写操作必须）
@@ -73,6 +76,7 @@ const HELP = `dy — 抖音命令行（网页端接口，无浏览器，纯 node
 写:    comment <视频id> "<内容>" [验证票] | reply <视频id> <cid> "<内容>" [验证票] | comment del <cid>
 投稿:  upload <视频路径> | publish <vid> "<文案>" [标题]
 编排:  flow mine | flow reply <视频id> <cid> "<内容>" | flow batch "<关键词>" <条数> "<内容>"
+       flow auto-init                  输出浏览器内自动回复脚本位置 + ecdh_key 配对检查
 诊断:  salt [候选盐]                   校验 secsdk 内置盐是否仍被服务端接受
 
 环境:  DY_HOME=~/.dy  DY_ECDH_KEY=<写操作必需>  DY_COOKIE=  DY_MOBILE=  DY_SEC_SALT=
@@ -256,7 +260,20 @@ async function main() {
           await new Promise(s => setTimeout(s, 3000));
         }
         OUT({ done: true, ok, fail });
-      } else OUT({ usage: 'dy flow mine|reply|batch' });
+      } else if (sub === 'auto-init') {
+        const script = path.join(__dirname, '..', 'scripts', 'auto-reply.user.js');
+        const key = process.env.DY_ECDH_KEY || '';
+        const keyOk = /^[A-Za-z0-9+/]{43}=$/.test(key);
+        OUT({
+          ok: true,
+          script: script,
+          ecdhKeySet: !!key,
+          ecdhKeyFormatOk: keyOk,
+          hint: key
+            ? '把 ECDH_KEY 填进脚本（换 session 必须重拿：live.douyin.com/ucenter/security/storage-bridge 的 security-sdk/s_sdk_sign_data_key/web_protect.ecdh_key），Via 里打开自己的视频页点「开始扫描」。'
+            : '写评论必须在真实浏览器里发（同 session 当场读票 + 配套 ecdh_key + HttpOnly sessionid），纯 Node 离线复现会被判跨设备重放 1205。设置 DY_ECDH_KEY 后重试本命令。',
+        });
+      } else OUT({ usage: 'dy flow mine|reply|batch|auto-init' });
 
     } else OUT({ usage: '见 dy.js 文件头注释；dy login|me|profile|posts|detail|history|comments|replies|search|comment|reply|upload|publish|flow' });
   } catch (e) {

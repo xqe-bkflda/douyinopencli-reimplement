@@ -166,7 +166,15 @@ douyin-open-cli publish <vid> "<文案>" [标题] # → aweme_id
 douyin-open-cli flow mine                          # 我的作品 → 各自的评论
 douyin-open-cli flow reply <视频id> <cid> "<内容>"  # 回复自己作品下的评论
 douyin-open-cli flow batch "<关键词>" 3 "<内容>"     # 搜索 → 逐条评论
+douyin-open-cli flow auto-init                     # 检查浏览器内自动回复环境
 ```
+
+**自动回复自己视频下的评论**：官方 CLI 的「AI 分身自动回复」是开放平台能力，网页端没有对应接口。
+本重制版用浏览器内用户脚本实现同等效果——在真实登录态视频页扫描评论、逐条回复、自动去重和节流。
+
+评论写接口必须在浏览器里发（同 session 当场读票 + 配套 ecdh_key + HttpOnly sessionid），
+纯 Node 离线复现会被判跨设备重放（`1205`）。已实测浏览器内实发成功。
+详见 [自动回复指南](skills/douyin-open-cli/references/auto-reply.md)；脚本在 `scripts/auto-reply.user.js`。
 
 ### 诊断
 
@@ -300,9 +308,10 @@ douyinopencli-reimplement/
 ├── lib/api.js         接口层：登录 / 读 / 评论 / 搜索 / 上传 / 投稿（写操作内置 1 秒冷却）
 ├── lib/webmssdk.es5.js  抖音官方签名 SDK（VM 加载，离线出 X-Bogus）
 ├── lib/cert.b64       服务端根证书（ECDH 兜底对方公钥）
+├── scripts/auto-reply.user.js  浏览器内自动回复自己视频下的评论（Via/Tampermonkey）
 ├── scripts/install.sh 安装脚本（CLI + Skill，缺 node 自动装）
 ├── scripts/bootstrap.sh  Node.js ≥18 自动安装（nvm → 包管理器 → 官方 tarball）
-├── skills/douyin-open-cli/  配套 Skill（SKILL.md + references/）
+├── skills/douyin-open-cli/  配套 Skill（SKILL.md + references/，含 auto-reply.md）
 ├── example/material.example.json  服务端材料结构样例（占位符）
 ├── AGENTS.md          给 AI Agent 的操作手册
 └── README.md          本文件

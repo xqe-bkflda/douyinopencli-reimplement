@@ -61,7 +61,13 @@ description: 使用 douyin-open-cli（抖音官方 CLI 的完整重制版，官�
 | `dy flow mine` | 我的作品 → 各自的评论 |
 | `dy flow reply <视频id> <cid> "<内容>"` | 回复自己作品下的评论 |
 | `dy flow batch "<关键词>" <条数> "<内容>"` | 搜索 → 逐条评论 |
+| `dy flow auto-init` | 检查浏览器内自动回复环境（脚本路径 + ecdh_key 格式） |
 | `dy salt [候选盐]` | 校验 secsdk 内置盐是否仍被服务端接受 |
+
+**自动回复自己视频下的评论**：官方 CLI 的「AI 分身自动回复」是开放平台能力，网页端没有对应接口。
+本重制版用浏览器内用户脚本实现——读 [自动回复指南](references/auto-reply.md)，
+脚本在 `scripts/auto-reply.user.js`。写评论必须在真实浏览器同源发（同 session 当场读票 + 配套 ecdh_key），
+纯 Node 离线复现会被判跨设备重放（`1205`）。
 
 ## 安装（AI 必读）
 
