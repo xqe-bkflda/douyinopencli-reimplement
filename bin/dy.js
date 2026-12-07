@@ -202,7 +202,6 @@ async function main() {
 
     // ============ 写 ============
     } else if (cmd === 'comment') {
-      keyOf();
       if (sub === 'del') {
         const r = await api.deleteComment(cookieOf(), rest[0]);
         OUT(r.sc === 0 ? { ok: true } : r);
@@ -213,7 +212,6 @@ async function main() {
         OUT(r.cid ? { ok: true, cid: r.cid, video: 'https://www.douyin.com/video/' + sub } : r);
       }
     } else if (cmd === 'reply') {
-      keyOf();
       const prof = api.loadProfile(HOME_DIR);
       const vt = rest[2] || prof.verifyTicket || '';
       const r = await api.postComment(cookieOf(), sub, rest[1], vt, rest[0]);
@@ -244,11 +242,9 @@ async function main() {
           for (const cm of (c.comments || [])) console.log('   cid', cm.cid, '|', (cm.user || {}).nickname, '|', (cm.text || '').slice(0, 24));
         }
       } else if (sub === 'reply') {
-        keyOf();
         const r = await api.postComment(cookieOf(), rest[0], rest[2], rest[3] || vtDefault, rest[1]);
         OUT(r.cid ? { ok: true, cid: r.cid } : r);
       } else if (sub === 'batch') {
-        keyOf();
         const kw = rest[0], n = parseInt(rest[1] || '3', 10), text = rest[2], vt = rest[3] || vtDefault;
         const ids = await api.searchSo(kw, n);
         console.error(`搜到 ${ids.length} 条，开始逐条评论`);

@@ -145,7 +145,7 @@ douyin-open-cli search www video|user|general|image-text <词> 10   # 指定类�
 
 命中账号/IP 级时段风控时 CLI 自动回落到免登录搜索，输出里 `source` 标为 `so-fallback`；窗口过了自动恢复 `source: www`。两种来源的 `id` 都是真实视频 ID。
 
-### 写（需 `DY_ECDH_KEY`）
+### 写（发评论 / 回复 / 删评 / 投稿）
 
 ```sh
 douyin-open-cli comment <视频id> "<内容>" [验证票]
@@ -170,11 +170,17 @@ douyin-open-cli flow auto-init                     # 检查浏览器内自动回
 ```
 
 **自动回复自己视频下的评论**：官方 CLI 的「AI 分身自动回复」是开放平台能力，网页端没有对应接口。
-本重制版用浏览器内用户脚本实现同等效果——在真实登录态视频页扫描评论、逐条回复、自动去重和节流。
+本重制版**纯 Node 实现**（不需要浏览器）——扫自己作品的评论、逐条回复、自动去重和节流。
 
-评论写接口必须在浏览器里发（同 session 当场读票 + 配套 ecdh_key + HttpOnly sessionid），
-纯 Node 离线复现会被判跨设备重放（`1205`）。已实测浏览器内实发成功。
-详见 [自动回复指南](skills/douyin-open-cli/references/auto-reply.md)；脚本在 `scripts/auto-reply.user.js`。
+评论写接口已用浏览器抓包逆向出完整参数集并固化进 `lib/api.js` 的 `postComment`：
+`a_bogus` 签名、`uid=md5(数字uid)`、ticket-guard 的 `ticket,path` HMAC + `aes_sign_safari`、
+现场生成的 `x-tt-session-dtrait` 设备令牌，全部离线现算，实测 `status_code 0`。
+只要 cookie 是登录态，直接 `dy comment` / `dy reply` / `dy flow reply` 就能发。
+
+> 响应头里的 `bd-ticket-guard-sign-res-static-sign: 1102` 是服务端固定残留，不代表失败；
+> 判断是否成功看返回的 `cid` / `status_code`。
+> 浏览器内用户脚本版本保留在 `scripts/auto-reply.user.js`，作为备用方案。
+> 详见 [自动回复指南](skills/douyin-open-cli/references/auto-reply.md)。
 
 ### 诊断
 
@@ -214,7 +220,7 @@ DOUIMAPP 已验证的曲奇时效规律：
 | 环境变量 | 用途 |
 | --- | --- |
 | `DY_HOME` | 会话目录，默认 `~/.dy`，存 `profile.json`（cookie / 验证票） |
-| `DY_ECDH_KEY` | **写操作必需**。32 字节 HKDF 密钥 base64。来源：浏览器 `live.douyin.com/ucenter/security/storage-bridge` 跨域存储里 `security-sdk/s_sdk_sign_data_key/web_protect` 的 `ecdh_key` |
+| `DY_ECDH_KEY` | 可选，覆盖发评论用的 ticket-guard HMAC 密钥（32 字节 HKDF base64）。**发评论已内置经浏览器抓包验证的密钥，一般不用设**。投稿等创作者域写接口仍可能需要 |
 | `DY_COOKIE` | 直接传 cookie 串，优先于会话文件 |
 | `DY_MOBILE` | 手机号（短信登录用） |
 | `DY_SEC_SALT` | 覆盖 secsdk 内置盐（上游轮换后用） |

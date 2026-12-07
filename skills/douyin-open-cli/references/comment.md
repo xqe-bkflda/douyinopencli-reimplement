@@ -7,7 +7,8 @@
 - [comment del](#comment-del)
 - [flow](#flow)
 
-写操作需要 `DY_ECDH_KEY`。没有它时命令直接报错，这是预期行为。
+发评论 / 回复已内置经抓包验证的密钥，**不需要 `DY_ECDH_KEY`**，cookie 是登录态就能发。
+判断是否成功看返回的 `cid`（响应头 `bd-ticket-guard-sign-res-static-sign: 1102` 是固定残留，不代表失败）。
 
 ## comments
 

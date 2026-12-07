@@ -65,9 +65,10 @@ description: 使用 douyin-open-cli（抖音官方 CLI 的完整重制版，官�
 | `dy salt [候选盐]` | 校验 secsdk 内置盐是否仍被服务端接受 |
 
 **自动回复自己视频下的评论**：官方 CLI 的「AI 分身自动回复」是开放平台能力，网页端没有对应接口。
-本重制版用浏览器内用户脚本实现——读 [自动回复指南](references/auto-reply.md)，
-脚本在 `scripts/auto-reply.user.js`。写评论必须在真实浏览器同源发（同 session 当场读票 + 配套 ecdh_key），
-纯 Node 离线复现会被判跨设备重放（`1205`）。
+本重制版**纯 Node 实现**（不需要浏览器）：评论写接口的参数集已从浏览器抓包逆向并固化进 `lib/api.js`，
+`a_bogus` 签名、`uid=md5(数字uid)`、ticket-guard `ticket,path` HMAC + `aes_sign_safari`、现场 `x-tt-session-dtrait` 全部离线现算，
+实测 `status_code 0`。直接 `dy comment` / `dy reply` / `dy flow reply` 就能发，只要 cookie 是登录态。
+读 [自动回复指南](references/auto-reply.md)。浏览器用户脚本版保留在 `scripts/auto-reply.user.js` 作备用。
 
 ## 安装（AI 必读）
 
@@ -97,7 +98,7 @@ Windows 用 Git Bash / WSL，或直接 `node bin/dy.js`。装完验证：`douyin
 ## 使用约定
 
 - 用户统一使用 `douyin-open-cli` 命令（也可用 `dy`）。一个任务固定用同一份安装，不在登录、查询、写入之间切换可执行文件。
-- **写操作需要 `DY_ECDH_KEY`**（32 字节 HKDF 密钥 base64，来自用户浏览器 `live.douyin.com/ucenter/security/storage-bridge` 跨域存储的 `security-sdk/s_sdk_sign_data_key/web_protect.ecdh_key`）。没有它时 `comment` / `reply` / `publish` 会直接报错——这是预期行为，不是 bug。
+- **发评论 / 回复不需要 `DY_ECDH_KEY`**：已内置经抓包验证的 ticket-guard HMAC 密钥，直接发即可。投稿（`publish`）等创作者域写接口仍可能需要 `DY_ECDH_KEY`（32 字节 HKDF base64）。
 - **写操作可能需要二次验证**：服务端会要求短信验证票（`needVerify: true`）。此时引导用户走 `dy login sms` → `dy login check`，票会自动存进会话，之后的写操作自动复用。一张票可发 ≥3 条，约 4 分钟过期。
 - 登录用非阻塞两段式：先 `dy login qr` 拿到二维码，**把图片直接展示给用户**，再 `dy login poll`。不要把二维码路径只写在工具输出里就当用户看到了。
 - 二维码是短期授权信息，只展示给发起登录的用户，不公开传播。
@@ -114,7 +115,7 @@ Windows 用 Git Bash / WSL，或直接 `node bin/dy.js`。装完验证：`douyin
 | 变量 | 用途 |
 | --- | --- |
 | `DY_HOME` | 会话目录，默认 `~/.dy`，存 `profile.json`（cookie / 验证票）与 `qr.png` |
-| `DY_ECDH_KEY` | 写操作必需的 HKDF 密钥 base64 |
+| `DY_ECDH_KEY` | 可选，覆盖发评论 HMAC 密钥；投稿等创作者域写接口可能需要 |
 | `DY_COOKIE` | 直接传 cookie 串，优先于会话文件 |
 | `DY_MOBILE` | 手机号（短信登录用） |
 | `DY_SEC_SALT` | 覆盖 secsdk 内置盐（上游轮换后用，见 [排障](references/troubleshoot.md)） |

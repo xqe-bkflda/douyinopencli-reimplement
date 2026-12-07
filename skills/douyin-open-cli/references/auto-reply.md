@@ -1,16 +1,31 @@
 # 自动回复自己视频下的评论
 
-官方 CLI 的「AI 分身自动回复」是开放平台能力，网页端没有对应接口。本重制版用**浏览器内脚本**实现同等效果：在真实登录态的抖音视频页里扫描评论，逐条回复。
+官方 CLI 的「AI 分身自动回复」是开放平台能力，网页端没有对应接口。本重制版**纯 Node 实现**（不需要浏览器）：扫自己作品的评论、逐条回复。
 
-## 为什么必须在浏览器里做
+## 推荐：纯 Node 命令（不需要浏览器）
 
-评论写接口 `/aweme/v1/web/comment/publish` 要三件套，缺一不可：
+只要 cookie 是登录态，直接用：
 
-1. `ticket` / `ts_sign` / `pubKey` / `aes_sign_safari` 必须是**同一 session 当场读**的最新值；
-2. `ecdh_key` 必须与该 session 的私钥配套（ECDH(P-256 私钥, 服务端根证书公钥) → HKDF-SHA256 → 32 字节）；
-3. 必须**同源**发送——带 HttpOnly 的 `sessionid`、真实 UA/IP/浏览器指纹。
+```sh
+dy me posts 20                              # 列出自己作品，拿 video id
+dy comments <视频id> 20                      # 看评论，拿 cid
+dy reply <视频id> <cid> "谢谢支持"            # 逐条回复
+dy flow reply <视频id> <cid> "谢谢支持"       # 同上（编排入口）
+```
 
-已实测：用 Node 离线复现过 57 组变体，服务端一律判跨设备重放（`1002` / `1205`）。只有页面内 `fetch` 会被 SDK 自动补全套头，服务端按同源可信直接放行。**2026-12-06 15:52 已用此方式实发一条评论成功**（status_code 0，手机端可见）。
+`postComment` 已从浏览器成功抓包逆向出完整参数集并固化：query 用 `a_bogus` 签名、
+`uid=md5(数字uid)`（a_bogus 之后追加）、ticket-guard `ticket,path` HMAC + `aes_sign_safari`、
+现场生成的 `x-tt-session-dtrait` 设备令牌，全部离线现算。**2026-12-07 实测 `status_code 0`、cid 正常返回、手机端可见。**
+响应头 `bd-ticket-guard-sign-res-static-sign: 1102` 是固定残留，判断成功看 `cid`。
+
+## 备用：浏览器内用户脚本（早期方案）
+
+早期以为写接口必须在浏览器同源发，做了一份用户脚本 `scripts/auto-reply.user.js`。
+现在纯 Node 已打通，这个只作备用。评论区三件套的来龙去脉（供排障参考）：
+
+1. `ticket` / `ts_sign` / `pubKey` / `aes_sign_safari` 从 cookie 里读；
+2. `ecdh_key` = ECDH(P-256 私钥, 服务端根证书公钥) → HKDF-SHA256 → 32 字节（发评论已内置验证过的值）；
+3. `x-tt-session-dtrait` 现场按设备档案生成。
 
 ## 用法
 
@@ -30,7 +45,7 @@
 4. **跑**：打开自己的视频页 → 点右下角「开始扫描」→ 脚本读评论、逐条回复。
    左下角日志框实时显示进度；点「清去重」可清空已回复记录重跑。
 
-CLI 里可以检查环境：`dy flow auto-init`（需设 `DY_ECDH_KEY`），会输出脚本路径和密钥格式检查。
+CLI 里可以检查环境：`dy flow auto-init`，会输出脚本路径和格式检查（纯 Node 发评论不需要它）。
 
 ## 安全设计
 

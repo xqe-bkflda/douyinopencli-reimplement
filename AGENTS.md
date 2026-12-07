@@ -98,8 +98,8 @@ douyin-open-cli search www video <关键词> 10    # 登录态搜索
 douyin-open-cli detail <视频id>
 douyin-open-cli comments <视频id> 20
 douyin-open-cli replies <视频id> <cid>
-douyin-open-cli comment <视频id> "<内容>"       # 发评论（需 DY_ECDH_KEY）
-douyin-open-cli reply <视频id> <cid> "<内容>"   # 回复评论
+douyin-open-cli comment <视频id> "<内容>"       # 发评论（纯 Node，无需浏览器/DY_ECDH_KEY）
+douyin-open-cli reply <视频id> <cid> "<内容>"   # 回复评论（纯 Node）
 douyin-open-cli upload <视频路径>               # → vid
 douyin-open-cli publish <vid> "<文案>"           # → aweme_id
 douyin-open-cli flow mine                       # 我的作品 → 各自的评论
@@ -113,7 +113,7 @@ douyin-open-cli flow batch "<关键词>" 3 "<内容>" # 搜索 → 逐条评论
 | 变量 | 用途 |
 | --- | --- |
 | `DY_HOME` | 会话目录，默认 `~/.dy`（存 cookie 与验证票） |
-| `DY_ECDH_KEY` | **写操作必需**。32 字节 HKDF 密钥 base64，来源见 `references/troubleshoot.md` |
+| `DY_ECDH_KEY` | 可选，覆盖发评论 HMAC 密钥；投稿等创作者域写接口可能需要。发评论已内置验证过的值 |
 | `DY_COOKIE` | 直接传 cookie 串，优先于会话文件 |
 | `DY_MOBILE` | 手机号 |
 | `DY_SEC_SALT` | 覆盖 secsdk 内置盐（上游轮换后用） |
