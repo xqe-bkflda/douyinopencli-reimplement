@@ -61,13 +61,24 @@ description: 使用 douyin-open-cli（抖音官方 CLI 的完整重制版，官�
 | `dy flow mine` | 我的作品 → 各自的评论 |
 | `dy flow reply <视频id> <cid> "<内容>"` | 回复自己作品下的评论 |
 | `dy flow batch "<关键词>" <条数> "<内容>"` | 搜索 → 逐条评论 |
-| `dy flow auto-init` | 检查浏览器内自动回复环境（脚本路径 + ecdh_key 格式） |
+| `dy flow auto-reply [条数] "<内容>" [--dry-run]` | **自动回复我视频下的评论**（去重+节流，纯 Node） |
+| `dy flow auto-init` | 检查签名材料是否就绪 |
 | `dy salt [候选盐]` | 校验 secsdk 内置盐是否仍被服务端接受 |
 
 **自动回复自己视频下的评论**：官方 CLI 的「AI 分身自动回复」是开放平台能力，网页端没有对应接口。
-本重制版**纯 Node 实现**（不需要浏览器）：评论写接口的参数集已从浏览器抓包逆向并固化进 `lib/api.js`，
-`a_bogus` 签名、`uid=md5(数字uid)`、ticket-guard `ticket,path` HMAC + `aes_sign_safari`、现场 `x-tt-session-dtrait` 全部离线现算，
-实测 `status_code 0`。直接 `dy comment` / `dy reply` / `dy flow reply` 就能发，只要 cookie 是登录态。
+本重制版**纯 Node 实现**（不需要浏览器）：一条命令扫自己作品的评论、跳过自己和已回复的、逐条回复并去重节流。
+
+```sh
+dy flow auto-reply 10 "谢谢支持" --dry-run   # 先看会回哪些，不发送
+dy flow auto-reply 10 "谢谢支持"             # 实际发送，去重记录在 ~/.dy/replied.json
+```
+
+评论写接口的参数集已从 2026-12-07 真机抓包逆向并固化进 `lib/api.js`：
+`a_bogus` 签名、ticket-guard `ticket,path` HMAC + `aes_sign_safari`、现场 `x-tt-session-dtrait` 全部离线现算，
+实测 `status_code 0`。参数档位必须是 `pc_libra_divert=Linux` / `browser_platform=Linux+aarch64` /
+`screen 381x845` / `browser_version=148.0.0.0` / `round_trip_time=0`，`a_bogus` 的 `platform='Linux aarch64'`
+（与搜索接口的 155/Win32 档位不同，不可混用）。**抓包不带 uid 参数**。
+只要 cookie 是登录态，直接 `dy comment` / `dy reply` / `dy flow auto-reply` 就能发。
 读 [自动回复指南](references/auto-reply.md)。浏览器用户脚本版保留在 `scripts/auto-reply.user.js` 作备用。
 
 ## 安装（AI 必读）

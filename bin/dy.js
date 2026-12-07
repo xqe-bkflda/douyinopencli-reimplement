@@ -41,6 +41,7 @@
  *
  * 自动回复（纯 Node，签名材料来自会话）:
  *   dy flow auto-init              检查签名材料是否就绪
+ *   dy flow auto-reply [条数] "<内容>" [--dry-run]   自动回复我视频下的评论（去重+节流）
  *
  * 环境:
  *   DY_HOME      会话目录（默认 ~/.dy）
@@ -268,6 +269,60 @@ async function main() {
           await new Promise(s => setTimeout(s, 3000));
         }
         OUT({ done: true, ok, fail });
+      } else if (sub === 'auto-reply') {
+        // 自动回复自己视频下的评论：读我作品 → 读评论 → 跳过自己/已回复 → 逐条回复（去重+节流+冷却）
+        const fs = require('fs');
+        const path = require('path');
+        const dry = rest.includes('--dry-run');
+        const args = rest.filter(x => x && x !== '--dry-run');
+        const limitNum = parseInt(args.find(x => /^\d+$/.test(x)) || '5', 10);
+        const text = args.find(x => !/^\d+$/.test(x)) || '谢谢支持';
+        const donePath = path.join(HOME_DIR, 'replied.json');
+        let done = {};
+        try { done = JSON.parse(fs.readFileSync(donePath, 'utf8')); } catch (e) {}
+        const markDone = (cid) => {
+          done[cid] = Date.now();
+          const keys = Object.keys(done);
+          if (keys.length > 5000) for (const k of keys.slice(0, keys.length - 5000)) delete done[k];
+          try { fs.mkdirSync(HOME_DIR, { recursive: true }); fs.writeFileSync(donePath, JSON.stringify(done)); } catch (e) {}
+        };
+        const ck = cookieOf();
+        const self = await api.profileSelf(ck);
+        const myUid = String(self.uid || '');
+        const myName = self.nickname || '';
+        const posts = await api.userPosts(ck, self.sec_uid, 0, 20);
+        const videos = (posts.aweme_list || []).slice(0, 20);
+        console.error(`自动回复：${videos.length} 个作品，文案「${text}」${dry ? '（dry-run 只列出不发送）' : ''}`);
+        let ok = 0, skip = 0, fail = 0, scanned = 0;
+        const targets = [];
+        for (const v of videos) {
+          let c;
+          try { c = await api.commentList(ck, v.aweme_id, 0, 30); } catch (e) { continue; }
+          for (const cm of (c.comments || [])) {
+            scanned++;
+            const cid = String(cm.cid || '');
+            const cu = String(((cm.user || {}).uid) || '');
+            const cn = (cm.user || {}).nickname || '';
+            if (!cid || done[cid]) { skip++; continue; }
+            if (myUid && cu === myUid) { skip++; continue; }
+            if (myName && cn === myName) { skip++; continue; }
+            targets.push({ aweme_id: v.aweme_id, cid, user: cn, text: (cm.text || '').slice(0, 20) });
+          }
+        }
+        if (dry) {
+          for (const t of targets.slice(0, limitNum)) console.log('▶', t.aweme_id, t.cid, t.user, '|', t.text);
+          OUT({ dryRun: true, scanned, pending: targets.length, wouldReply: Math.min(limitNum, targets.length), targets: targets.slice(0, limitNum) });
+        } else {
+          for (const t of targets.slice(0, limitNum)) {
+            try {
+              const r = await api.postComment(ck, t.aweme_id, text, vtDefault, t.cid);
+              if (r.cid) { ok++; markDone(t.cid); console.log('✅', t.cid, t.user, '→', r.cid); }
+              else { fail++; console.log('✗', t.cid, 'sc', r.sc, r.needVerify ? '(需二验)' : '', (r.raw || '').slice(0, 60)); }
+            } catch (e) { fail++; console.log('✗', t.cid, e.message); }
+            await new Promise(s => setTimeout(s, 2800));
+          }
+          OUT({ done: true, scanned, ok, skip, fail, replied: ok });
+        }
       } else if (sub === 'auto-init') {
         const sk = api.loadSigningKey(HOME_DIR);
         const key = process.env.DY_ECDH_KEY || sk.ecdh_key || '';

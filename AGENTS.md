@@ -104,6 +104,8 @@ douyin-open-cli upload <视频路径>               # → vid
 douyin-open-cli publish <vid> "<文案>"           # → aweme_id
 douyin-open-cli flow mine                       # 我的作品 → 各自的评论
 douyin-open-cli flow batch "<关键词>" 3 "<内容>" # 搜索 → 逐条评论
+douyin-open-cli flow auto-reply 5 "谢谢支持"      # 自动回复我视频下的评论（去重+节流）
+douyin-open-cli flow auto-reply 5 "谢谢支持" --dry-run  # 只列出不发送
 douyin-open-cli login import-key <密钥json>      # 导入浏览器导出的签名材料（一次，永久重签）
 douyin-open-cli login set-uid <数字uid>          # me 正常但发评论报 uid 错误时设置
 douyin-open-cli flow auto-init                   # 检查签名材料是否就绪

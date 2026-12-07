@@ -2,9 +2,18 @@
 
 官方 CLI 的「AI 分身自动回复」是开放平台能力，网页端没有对应接口。本重制版**纯 Node 实现**（不需要浏览器）：扫自己作品的评论、逐条回复。
 
-## 推荐：纯 Node 命令（不需要浏览器）
+## 推荐：一条命令全自动（不需要浏览器）
 
-只要 cookie 是登录态，直接用：
+```sh
+dy flow auto-reply 10 "谢谢支持" --dry-run   # 先列出会回哪些，不发送
+dy flow auto-reply 10 "谢谢支持"             # 实际发送，自动去重+节流
+```
+
+`flow auto-reply` 自动扫我全部作品 → 读每条评论 → 跳过自己发的和已回复的 → 逐条回复。
+去重记录在 `~/.dy/replied.json`（保留最近 5000 条 cid）。默认每条间隔 2800ms，防止触发风控。
+`--dry-run` 只列出待回复目标，确认无误再去掉它实际发送。
+
+想手动挑着回，也可以用：
 
 ```sh
 dy me posts 20                              # 列出自己作品，拿 video id
@@ -14,9 +23,11 @@ dy flow reply <视频id> <cid> "谢谢支持"       # 同上（编排入口）
 ```
 
 `postComment` 已从浏览器成功抓包逆向出完整参数集并固化：query 用 `a_bogus` 签名、
-`uid=md5(数字uid)`（a_bogus 之后追加）、ticket-guard `ticket,path` HMAC + `aes_sign_safari`、
-现场生成的 `x-tt-session-dtrait` 设备令牌，全部离线现算。**2026-12-07 实测 `status_code 0`、cid 正常返回、手机端可见。**
-响应头 `bd-ticket-guard-sign-res-static-sign: 1102` 是固定残留，判断成功看 `cid`。
+ticket-guard `ticket,path` HMAC + `aes_sign_safari`、现场生成的 `x-tt-session-dtrait` 设备令牌，
+全部离线现算。**2026-12-07 实测 `status_code 0`、cid 正常返回、手机端可见。**
+参数严格照真机抓包：`pc_libra_divert=Linux`、`browser_platform=Linux+aarch64`、`screen 381x845`、
+`browser_version=148.0.0.0`、`round_trip_time=0`、`a_bogus` 环境 `platform='Linux aarch64'`；
+抓包不带 uid 参数。响应头 `bd-ticket-guard-sign-res-static-sign: 1102` 是固定残留，判断成功看 `cid`。
 
 ## 签名材料从哪来（换账号必读）
 
@@ -50,13 +61,13 @@ dy flow reply <视频id> <cid> "谢谢支持"       # 同上（编排入口）
 
 CLI 里检查签名材料是否就绪用 `dy flow auto-init`（纯 Node 发评论不需要浏览器脚本）。
 
-## 安全设计
+## 安全设计（flow auto-reply）
 
-- **去重**：回复过的 cid 存 `localStorage`（`dy_replied_cids`，保留最近 5000 条），不重复回。
-- **节流**：两条间隔默认 2800ms（比 CLI 的 1 秒更保守，评论属高风控接口）。
-- **失败不连刷**：连续失败 3 次自动停，避免触发账号级限制或二次验证。
-- **跳过自己**：自动跳过自己发的评论。
-- **同源**：全程 `credentials: 'include'`，不导出/转发 cookie 和密钥。
+- **去重**：回复过的 cid 存 `~/.dy/replied.json`（保留最近 5000 条），二次运行自动跳过。
+- **节流**：两条间隔 2800ms（评论属高风控接口），叠加 CLI 内置 1 秒写冷却。
+- **跳过自己**：按 `me` 的 uid 和昵称跳过自己发的评论。
+- **dry-run**：先 `--dry-run` 列出目标，确认视频和文案后再实际发送。
+- **不打印密钥**：cookie、私钥、ecdh_key、验证票全程不输出到对话。
 
 ## 响应判断
 

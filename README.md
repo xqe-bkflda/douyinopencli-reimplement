@@ -176,16 +176,27 @@ douyin-open-cli publish <vid> "<文案>" [标题] # → aweme_id
 douyin-open-cli flow mine                          # 我的作品 → 各自的评论
 douyin-open-cli flow reply <视频id> <cid> "<内容>"  # 回复自己作品下的评论
 douyin-open-cli flow batch "<关键词>" 3 "<内容>"     # 搜索 → 逐条评论
-douyin-open-cli flow auto-init                     # 检查浏览器内自动回复环境
+douyin-open-cli flow auto-reply 5 "谢谢支持"         # 自动回复我视频下的评论（去重+节流）
+douyin-open-cli flow auto-reply 5 "谢谢支持" --dry-run  # 只列出待回复，不发送
+douyin-open-cli flow auto-init                     # 检查签名材料是否就绪
 ```
 
 **自动回复自己视频下的评论**：官方 CLI 的「AI 分身自动回复」是开放平台能力，网页端没有对应接口。
-本重制版**纯 Node 实现**（不需要浏览器）——扫自己作品的评论、逐条回复、自动去重和节流。
+本重制版**纯 Node 实现**（不需要浏览器）：一条命令扫自己作品的评论、跳过自己和已回复的、
+逐条回复并自动去重节流。去重记录存在 `~/.dy/replied.json`（保留最近 5000 条 cid）。
+
+```sh
+douyin-open-cli flow auto-reply 10 "谢谢支持"        # 回复最近 10 条未回复评论
+douyin-open-cli flow auto-reply 10 "谢谢支持" --dry-run  # 先看会回哪些，确认后再发
+```
 
 评论写接口已用浏览器抓包逆向出完整参数集并固化进 `lib/api.js` 的 `postComment`：
-`a_bogus` 签名、`uid=md5(数字uid)`、ticket-guard 的 `ticket,path` HMAC + `aes_sign_safari`、
+`a_bogus` 签名、ticket-guard 的 `ticket,path` HMAC + `aes_sign_safari`、
 现场生成的 `x-tt-session-dtrait` 设备令牌，全部离线现算，实测 `status_code 0`。
-只要 cookie 是登录态，直接 `dy comment` / `dy reply` / `dy flow reply` 就能发。
+参数严格照 2026-12-07 真机抓包对齐：`pc_libra_divert=Linux`、`browser_platform=Linux+aarch64`、
+`screen 381x845`、`browser_version/engine_version=148.0.0.0`、`round_trip_time=0`，
+`a_bogus` 环境档位 `platform='Linux aarch64'`（与搜索接口的 155/Win32 档位不同，不可混用）。
+只要 cookie 是登录态，直接 `dy comment` / `dy reply` / `dy flow auto-reply` 就能发。
 
 > 响应头里的 `bd-ticket-guard-sign-res-static-sign: 1102` 是服务端固定残留，不代表失败；
 > 判断是否成功看返回的 `cid` / `status_code`。
@@ -280,7 +291,7 @@ DOUIMAPP 已验证的曲奇时效规律：
 | 1002 | 签名与票据不匹配（ecdh_key 错 / 漏 HKDF） |
 | 1003 | 状态不符 |
 | 1101 | 裸请求（**会吊销会话**） |
-| 1102 | 材料不完整 |
+| 1102 | 材料签名残留码——成功的扫码登录和发评论请求也带它，**不代表失败**；判断成败看 `cid` / `status_code` |
 | 1103 | 公钥未登记 |
 | 1200 | client-data 非法 |
 | 1205 | 校验失败 |
