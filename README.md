@@ -39,8 +39,8 @@ douyin-open-cli publish <vid> "文案"    # 投稿
 | 能力 | 说明 |
 | --- | --- |
 | 扫码登录 / 短信登录 | 二维码落盘成 PNG，也可直接导入现成 cookie |
-| 免登录搜索 | 走 so.douyin，风控不碰，稳定出结果 |
-| 登录态站内搜索 | 视频 / 用户 / 综合 / 图文四类，风控期自动回落免登录 |
+| 免登录搜索 | 走 so.douyin（页面已改版，解析易失效）；登录态搜索是主路径 |
+| 登录态站内搜索 | 视频 / 用户 / 综合 / 图文四类，用 bdms 的 a_bogus 签名，风控期自动回落免登录 |
 | 我的资料、作品、历史 | 粉丝数、作品数、观看历史 |
 | 评论与回复 | 读评论列表、读回复列表 |
 | **发评论、回复评论、删评论** | 官方 CLI 这部分已下线，本项目能用 |
@@ -137,11 +137,13 @@ douyin-open-cli replies <视频id> <cid> 20  # 回复列表
 ### 搜索
 
 ```sh
-douyin-open-cli search <关键词> 10                             # 免登录（推荐，无风控）
-douyin-open-cli search www video|user|general|image-text <词> 10   # 登录态站内搜索
+douyin-open-cli search <关键词> 10                             # 有 cookie 走登录态，无 cookie 回落免登录
+douyin-open-cli search www video|user|general|image-text <词> 10   # 指定类型的登录态站内搜索
 ```
 
-`search www` 命中账号/IP 级时段风控（`verify_check`）时自动回落到免登录搜索，输出里 `source` 标为 `so-fallback`；窗口过了自动恢复 `source: www`。两种来源的 `id` 都是真实视频 ID。
+登录态搜索走 `www.douyin.com` 的 `/aweme/v1/web/general/search/single/`（video 用 `/aweme/v1/web/search/item/`，user 用 `/aweme/v1/web/discover/search/`），**签名用的是 bdms 的 `a_bogus`**，不是 X-Bogus，也不是 secsdk 的 `x-secsdk-web-signature`。参数顺序、环境档位（`aid=6383 page_id=11881 probe=1 track=8`）和 UA 三者必须与网页端一致，否则服务端返回 `search_nil_info.search_nil_type = "verify_check"`（人机验证）。实现见 `lib/search.js`。
+
+命中账号/IP 级时段风控时 CLI 自动回落到免登录搜索，输出里 `source` 标为 `so-fallback`；窗口过了自动恢复 `source: www`。两种来源的 `id` 都是真实视频 ID。
 
 ### 写（需 `DY_ECDH_KEY`）
 
@@ -268,7 +270,7 @@ DOUIMAPP 已验证的曲奇时效规律：
 1. **扫码轮询 / 短信发送有 IP 级风控窗口**：出口 IP 被标记时 `login poll` 返回 `error_code 4031`、`login sms` 返回 `err 7`。与代码无关（同请求在正常网络可通）。解决：等窗口过去 / 换网络出口 / 用户手动给 cookie。
 2. cookie 寿命见上面的[曲奇时效](#cookie曲奇时效)；异常写请求（裸 POST）会立刻吊销会话。
 3. 验证票约 4 分钟过期，一张票 ≥3 条，间隔 ≥2.5 秒。
-4. 搜索接口**绝不能加签名**（加了返回空）；读接口要带 X-Bogus。两套规则并存。
+4. 签名有三套：搜索系用 **bdms 的 a_bogus**；`aweme/post`、`aweme/detail` 用 **secsdk 的 `x-secsdk-web-signature`**；`profile/self`、`comment/list` 用 **X-Bogus**。三套规则并存，别混。
 5. 投稿需要账号本身有创作者权限，否则 `status_code: 8`。
 6. 「保存登录信息」开关（信任设备）暂不支持自动开启——那个接口由字节 SecureSDK 接管，纯 HTTP 打会被 dtrait 校验和 IP 风控挡下。
 
@@ -287,7 +289,7 @@ DOUIMAPP 已验证的曲奇时效规律：
 | 批量 3 连发 | 全成功（一张验证票 ≥3 条，间隔 2.5s+） |
 | 视频上传 | Vid=v0300fg10000dcaid9nog65tibukmlvg |
 | 投稿 | aweme_id=7716117444091186441 |
-| 免登录搜索 | 每次稳定 6–10 条 |
+| 搜索 | 登录态 10–15 条/次；免登录回落路径随页面改版可能 0 条 |
 
 ### 目录
 

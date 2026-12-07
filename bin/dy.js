@@ -21,8 +21,8 @@
  *   dy replies <视频id> <评论id>    回复列表
  *
  * 搜索:
- *   dy search <关键词> [条数]       免登录搜索（so.douyin）
- *   dy search www <类型> <关键词>   登录态搜索 video|user|general|image-text
+ *   dy search <关键词> [条数]       搜索（有 cookie 走登录态，无 cookie 回落 so.douyin）
+ *   dy search www <类型> <关键词>   指定类型登录态搜索 video|user|general|image-text
  *
  * 写（需 DY_ECDH_KEY）:
  *   dy comment <视频id> "<内容>" [验证票]          发评论
@@ -68,7 +68,7 @@ const HELP = `dy — 抖音命令行（网页端接口，无浏览器，纯 node
 登录:  login qr | poll | sms <手机号> | check <验证码> [mobile_ticket] | import <cookie文件> | status
 读:    me | me posts [n] | profile <sec_uid> | posts <sec_uid> [n] | detail <视频id>
        history [n] | comments <视频id> [n] | replies <视频id> <cid> [n]
-搜索:  search <关键词> [n]              免登录（so.douyin）
+搜索:  search <关键词> [n]              有 cookie 走登录态综合搜索，否则免登录（so.douyin）
        search www <video|user|general|image-text> <关键词> [n]   登录态
 写:    comment <视频id> "<内容>" [验证票] | reply <视频id> <cid> "<内容>" [验证票] | comment del <cid>
 投稿:  upload <视频路径> | publish <vid> "<文案>" [标题]
@@ -175,8 +175,18 @@ async function main() {
           OUT({ source: 'so-fallback', note: 'www 搜索处于风控窗口，已回落免登录搜索（仅视频结果）', items: await api.searchSo(kw, parseInt(rest[2] || '10', 10)) });
         }
       } else {
+        // 有 cookie 就优先走登录态综合搜索（结果更全、更稳），没有才回落免登录
+        if (!sub) { OUT({ error: '缺少关键词', usage: 'dy search <关键词> [条数]' }); return; }
         const kw = sub, n = parseInt(rest[0] || '10', 10);
-        OUT(await api.searchSo(kw, n));
+        const ck = process.env.DY_COOKIE || cookieOf();
+        if (!ck) { OUT(await api.searchSo(kw, n)); return; }
+        try {
+          const items = await api.searchWww(ck, 'general', kw, n);
+          OUT({ source: 'www', total: items.length, items: items.map(x => ({ id: x.aweme_id, desc: (x.desc || '').slice(0, 40), author: (x.author || {}).nickname })) });
+        } catch (e) {
+          if (e.code !== 'verify_check') throw e;
+          OUT({ source: 'so-fallback', note: 'www 搜索处于风控窗口，已回落免登录搜索', items: await api.searchSo(kw, n) });
+        }
       }
 
     // ============ 诊断 ============

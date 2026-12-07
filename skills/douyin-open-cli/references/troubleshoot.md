@@ -8,7 +8,8 @@
 | --- | --- | --- |
 | `login qr` / `login poll` 返回 `error_code 4031`（"网站存在安全风险"） | 出口 IP 被风控标记 | 等窗口过去 / 换网络出口 / 让用户手动给 cookie |
 | `login sms` 返回 `err 7`（"访问太频繁"） | 同上 | 同上 |
-| 搜索返回 0 条，`source: so-fallback` | 站内搜索处于账号/IP 时段风控 | 等待；CLI 已自动回落免登录搜索，结果可用 |
+| 搜索返回 0 条，`search_nil_type: verify_check` | 登录态搜索被要求人机验证（账号/IP 时段风控，或 a_bogus 参数不对） | 先按「搜索签名」一节核对参数；确认参数无误就等窗口过去 |
+| 搜索返回 0 条，`source: so-fallback` | 免登录 so.douyin 页面改版、内嵌数据格式失效 | 用登录态搜索（`dy search <词>` 有 cookie 就走登录态） |
 | 写操作报"写操作需要 DY_ECDH_KEY" | 环境变量没设 | 从浏览器跨域存储取 `ecdh_key`，见下 |
 | 写操作返回 `needVerify: true` | 服务端要求二次验证 | `login sms` → `login check`，再重试一次 |
 | 写操作守卫码 `1002` | `ecdh_key` 错，或漏了 HKDF | 见「密钥算法」 |
@@ -19,6 +20,17 @@
 | `Blocked by ArgusSecurityPlugin Uifid Not Found` | query 里没有 `uifid` 参数 | 该端点必须走 secsdk 签名，见下 |
 | `Blocked by ArgusSecurityPlugin Signature Not Found` | query 里没有 `x-secsdk-web-signature` | 同上 |
 | `Blocked by ArgusSecurityPlugin Validate Error` | `uifid` 的值本身不被接受（截断/改写/随机） | 用 cookie 里的 `UIFID` 原值，见下 |
+
+## 搜索签名（a_bogus）
+
+搜索系接口（`general/search/single`、`search/item`、`discover/search`）走 bdms 的 **a_bogus**，跟 X-Bogus、secsdk 都是不同的一套。
+
+- 签名算法在 `vendor/abogus.mjs`（vendored `abogus` npm 包，纯 ESM 零依赖）；构建逻辑在 `lib/search.js`。
+- 环境档位必须按 `www.douyin.com` 的真值传：`aid=6383 pageId=11881 probe=1 track=8 random=[132,1,1,0,1]`。用 npm 包默认档位（`pageId=6241`，那是 passport/login 子域的）会被判人机验证。
+- 参数顺序要跟网页端一致：`device_platform/aid/channel` → 搜索参数（`search_channel`…`search_id`）→ 平台参数（`update_version_code`…`publish_video_strategy_type`）→ `webid/msToken/verifyFp/fp` → 算 a_bogus → 末尾追加 `uifid`。
+- `webid` 必须是服务端签发的真值（`GET /aweme/v1/web/query/user` 换），随机值会被静默拒绝。
+- UA 必须与签名时的 `env.userAgent` 一致（Chrome 155 / Win64）。
+- 报错语义：`verify_check` = 参数/档位不对或账号/IP 风控；`status_code: 0 + data: []` 且无 nil 信息 = 关键词真没结果。
 
 ## 读接口的签名分两套（2026 起）
 
@@ -122,5 +134,5 @@ douyin-open-cli salt <候选盐>
 
 - cookie 寿命 1–2 小时。
 - 验证票约 4 分钟过期，一张票 ≥3 条，间隔 ≥2.5 秒。
-- so.douyin 搜索需要 iPhone UA + `douyin_search_screen=390*844` cookie + AB 重载壳参数，缺一个就 0 条。
+- so.douyin 搜索需要 iPhone UA + `douyin_search_screen=390*844` cookie + AB 重载壳参数；页面改版后内嵌数据（`RENDER_DATA`/`_SSR_DATA`/`aweme_list`）可能整体消失，解析返回 0 条——这时用登录态搜索。
 - 投稿需要账号有创作者权限，否则 `status_code: 8`。

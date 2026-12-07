@@ -51,8 +51,8 @@ description: 使用 douyin-open-cli（抖音官方 CLI 的完整重制版，官�
 | `dy history [n]` | 观看历史 |
 | `dy comments <视频id> [n]` | 评论列表 |
 | `dy replies <视频id> <评论cid> [n]` | 回复列表 |
-| `dy search <关键词> [n]` | 免登录搜索（视频） |
-| `dy search www video\|user\|general\|image-text <关键词> [n]` | 登录态搜索 |
+| `dy search <关键词> [n]` | 搜索；有 cookie 走登录态综合搜索，否则回落免登录 |
+| `dy search www video\|user\|general\|image-text <关键词> [n]` | 指定类型登录态搜索（a_bogus 签名） |
 | `dy comment <视频id> "<内容>" [验证票]` | 发评论 |
 | `dy reply <视频id> <评论cid> "<内容>" [验证票]` | 回复评论 |
 | `dy comment del <cid>` | 删评论 |
@@ -99,7 +99,7 @@ Windows 用 Git Bash / WSL，或直接 `node bin/dy.js`。装完验证：`douyin
 - 命令结果是 JSON，面向用户先用自然语言说结果（"评论已发出"、"还在等待扫码"），不直接甩 JSON 和状态码。
 - 不要打印、记录或分享 cookie、私钥、验证票。`DY_ECDH_KEY` 只在环境变量里用，不写进命令输出。
 - 遇到风控（`verify_check`、`4031`、`err 7`）先读 [排障](references/troubleshoot.md)，不要立刻重试连刷——连刷会吊销会话。
-- 搜索接口绝不能加签名，否则返回空数据；读接口（详情、评论列表）要带 X-Bogus。两套规则并存，别混。
+- 签名有三套：搜索用 bdms 的 `a_bogus`；`aweme/post`、`aweme/detail` 用 secsdk 的 `x-secsdk-web-signature`；`profile/self`、`comment/list` 用 X-Bogus。三套并存，别混。
 - 写操作之间保持 ≥2.5 秒间隔（工具内部另有 1 秒硬冷却兜底），失败不要连刷——连刷会吊销会话。
 - **新设备不要做太多次写操作**：新 cookie 可能每几小时就要重新扫码，满 3 天后才稳定到 60 天。新 cookie + 高频写最容易触发 IP 级风控（`4031`）。先只做读操作，确认稳定再开写。
 
