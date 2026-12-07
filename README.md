@@ -111,6 +111,16 @@ douyin-open-cli login import <cookie文件>         # 导入现成 cookie
 douyin-open-cli login status                     # 查登录态
 ```
 
+### 签名材料（一次导出，之后纯 Node 永久重签）
+
+发评论用的 HMAC 密钥存在浏览器的跨域存储里，不在 cookie 中。想让某个账号长期稳定发评论，导一次即可：
+
+1. 在真实登录的浏览器里装 Via 油猴脚本 `scripts/dy-export-key.user.js`，打开抖音页面点「导出密钥」，把复制到的 JSON 存成文件（例如 `key.json`）。
+2. `douyin-open-cli login import-key key.json` —— 存到 `~/.dy/signing-key.json`（权限 600）。
+3. 若 `me` 正常但发评论报「无法确定 uid」，执行 `douyin-open-cli login set-uid <数字uid>`（`me` 输出里的 uid）。
+
+之后发评论从会话读签名材料现场重签，不再需要浏览器，也不依赖 `DY_ECDH_KEY`。多账号各自导出自己的密钥文件。
+
 想让 AI Agent 帮你装并登录，直接跟它说：
 
 > 请按下面的抖音 cli 下载指南，为这台电脑安装 douyin-open-cli 和配套 Skill，再发起扫码登录，把二维码展示给我：https://github.com/xqe-bkflda/douyinopencli-reimplement/blob/main/AGENTS.md
@@ -219,8 +229,8 @@ DOUIMAPP 已验证的曲奇时效规律：
 
 | 环境变量 | 用途 |
 | --- | --- |
-| `DY_HOME` | 会话目录，默认 `~/.dy`，存 `profile.json`（cookie / 验证票） |
-| `DY_ECDH_KEY` | 可选，覆盖发评论用的 ticket-guard HMAC 密钥（32 字节 HKDF base64）。**发评论已内置经浏览器抓包验证的密钥，一般不用设**。投稿等创作者域写接口仍可能需要 |
+| `DY_HOME` | 会话目录，默认 `~/.dy`，存 `profile.json`（cookie / 验证票）与 `signing-key.json`（签名材料，权限 600） |
+| `DY_ECDH_KEY` | 可选，覆盖发评论用的 ticket-guard HMAC 密钥（32 字节 HKDF base64）。优先从 `signing-key.json` 读，脚本内置值只是老账号兜底。投稿等创作者域写接口仍可能需要 |
 | `DY_COOKIE` | 直接传 cookie 串，优先于会话文件 |
 | `DY_MOBILE` | 手机号（短信登录用） |
 | `DY_SEC_SALT` | 覆盖 secsdk 内置盐（上游轮换后用） |

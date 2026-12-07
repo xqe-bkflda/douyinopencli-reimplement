@@ -7,8 +7,8 @@
 - [comment del](#comment-del)
 - [flow](#flow)
 
-发评论 / 回复已内置经抓包验证的密钥，**不需要 `DY_ECDH_KEY`**，cookie 是登录态就能发。
-判断是否成功看返回的 `cid`（响应头 `bd-ticket-guard-sign-res-static-sign: 1102` 是固定残留，不代表失败）。
+发评论 / 回复的签名材料从 `~/.dy/signing-key.json` 读（`login import-key` 导入一次），脚本内置值只是老账号兜底。多账号各自导一次即可永久重签，不需要浏览器、不需要 `DY_ECDH_KEY`。若 `me` 正常但报 uid 错误，`login set-uid <数字uid>`。
+判断是否成功看返回的 `cid`（响应头 `bd-ticket-guard-sign-res-static-sign: 1102` 是固定残留，不代表失败）。写太频繁会触发 IP 级风控（HTTP 200 但 `status_code: 8`、读接口返回空），停一会儿再试，别连刷。
 
 ## comments
 

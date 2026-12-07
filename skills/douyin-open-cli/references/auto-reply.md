@@ -18,14 +18,17 @@ dy flow reply <视频id> <cid> "谢谢支持"       # 同上（编排入口）
 现场生成的 `x-tt-session-dtrait` 设备令牌，全部离线现算。**2026-12-07 实测 `status_code 0`、cid 正常返回、手机端可见。**
 响应头 `bd-ticket-guard-sign-res-static-sign: 1102` 是固定残留，判断成功看 `cid`。
 
+## 签名材料从哪来（换账号必读）
+
+1. `ticket` / `ts_sign` / `pubKey` / `aes_sign_safari` 从 cookie 里读（每次登录自带）；
+2. `ecdh_key` = ECDH(P-256 私钥, 服务端证书公钥) → HKDF-SHA256 → 32 字节。**它在浏览器跨域存储里，不在 cookie 中，跟账号绑定**——脚本内置的 `aGZNFD…` 只对应最初那个账号，别的账号必须用 `login import-key` 导入自己的。
+3. `x-tt-session-dtrait` 现场按设备档案生成。
+
+导出方法：装 Via 油猴脚本 `scripts/dy-export-key.user.js`，在真实登录的抖音页面点「导出密钥」，把剪贴板 JSON 存成文件 → `douyin-open-cli login import-key <文件>` → `flow auto-init` 检查就绪。之后纯 Node 永久重签，不再需要浏览器。
+
 ## 备用：浏览器内用户脚本（早期方案）
 
-早期以为写接口必须在浏览器同源发，做了一份用户脚本 `scripts/auto-reply.user.js`。
-现在纯 Node 已打通，这个只作备用。评论区三件套的来龙去脉（供排障参考）：
-
-1. `ticket` / `ts_sign` / `pubKey` / `aes_sign_safari` 从 cookie 里读；
-2. `ecdh_key` = ECDH(P-256 私钥, 服务端根证书公钥) → HKDF-SHA256 → 32 字节（发评论已内置验证过的值）；
-3. `x-tt-session-dtrait` 现场按设备档案生成。
+早期以为写接口必须在浏览器同源发，做了一份用户脚本 `scripts/auto-reply.user.js`。现在纯 Node 已打通，这个只作备用。
 
 ## 用法
 
@@ -45,7 +48,7 @@ dy flow reply <视频id> <cid> "谢谢支持"       # 同上（编排入口）
 4. **跑**：打开自己的视频页 → 点右下角「开始扫描」→ 脚本读评论、逐条回复。
    左下角日志框实时显示进度；点「清去重」可清空已回复记录重跑。
 
-CLI 里可以检查环境：`dy flow auto-init`，会输出脚本路径和格式检查（纯 Node 发评论不需要它）。
+CLI 里检查签名材料是否就绪用 `dy flow auto-init`（纯 Node 发评论不需要浏览器脚本）。
 
 ## 安全设计
 

@@ -98,7 +98,8 @@ Windows 用 Git Bash / WSL，或直接 `node bin/dy.js`。装完验证：`douyin
 ## 使用约定
 
 - 用户统一使用 `douyin-open-cli` 命令（也可用 `dy`）。一个任务固定用同一份安装，不在登录、查询、写入之间切换可执行文件。
-- **发评论 / 回复不需要 `DY_ECDH_KEY`**：已内置经抓包验证的 ticket-guard HMAC 密钥，直接发即可。投稿（`publish`）等创作者域写接口仍可能需要 `DY_ECDH_KEY`（32 字节 HKDF base64）。
+- **发评论 / 回复的签名材料从会话读**：优先 `~/.dy/signing-key.json`（`login import-key` 导入），脚本内置值只是老账号兜底。多账号各自导一次即可永久重签，不需要浏览器。投稿（`publish`）等创作者域写接口仍可能需要 `DY_ECDH_KEY`（32 字节 HKDF base64）。
+- **签名材料导出**：让用户装 Via 油猴脚本 `scripts/dy-export-key.user.js`，在真实登录的抖音页面点「导出密钥」，把剪贴板 JSON 存成文件，再 `douyin-open-cli login import-key <文件>`。`flow auto-init` 检查是否就绪；若发评论报 uid 错误，`login set-uid <数字uid>`（取 `me` 的 uid）。
 - **写操作可能需要二次验证**：服务端会要求短信验证票（`needVerify: true`）。此时引导用户走 `dy login sms` → `dy login check`，票会自动存进会话，之后的写操作自动复用。一张票可发 ≥3 条，约 4 分钟过期。
 - 登录用非阻塞两段式：先 `dy login qr` 拿到二维码，**把图片直接展示给用户**，再 `dy login poll`。不要把二维码路径只写在工具输出里就当用户看到了。
 - 二维码是短期授权信息，只展示给发起登录的用户，不公开传播。
@@ -114,8 +115,8 @@ Windows 用 Git Bash / WSL，或直接 `node bin/dy.js`。装完验证：`douyin
 
 | 变量 | 用途 |
 | --- | --- |
-| `DY_HOME` | 会话目录，默认 `~/.dy`，存 `profile.json`（cookie / 验证票）与 `qr.png` |
-| `DY_ECDH_KEY` | 可选，覆盖发评论 HMAC 密钥；投稿等创作者域写接口可能需要 |
+| `DY_HOME` | 会话目录，默认 `~/.dy`，存 `profile.json`（cookie / 验证票）、`signing-key.json`（签名材料，权限 600）与 `qr.png` |
+| `DY_ECDH_KEY` | 可选，覆盖发评论 HMAC 密钥；优先从 `signing-key.json` 读；投稿等创作者域写接口可能需要 |
 | `DY_COOKIE` | 直接传 cookie 串，优先于会话文件 |
 | `DY_MOBILE` | 手机号（短信登录用） |
 | `DY_SEC_SALT` | 覆盖 secsdk 内置盐（上游轮换后用，见 [排障](references/troubleshoot.md)） |

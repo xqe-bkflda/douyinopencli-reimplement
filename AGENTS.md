@@ -104,6 +104,9 @@ douyin-open-cli upload <视频路径>               # → vid
 douyin-open-cli publish <vid> "<文案>"           # → aweme_id
 douyin-open-cli flow mine                       # 我的作品 → 各自的评论
 douyin-open-cli flow batch "<关键词>" 3 "<内容>" # 搜索 → 逐条评论
+douyin-open-cli login import-key <密钥json>      # 导入浏览器导出的签名材料（一次，永久重签）
+douyin-open-cli login set-uid <数字uid>          # me 正常但发评论报 uid 错误时设置
+douyin-open-cli flow auto-init                   # 检查签名材料是否就绪
 ```
 
 完整参数与输出字段读 `skills/douyin-open-cli/references/` 下的文件，一次只读需要的那个。
@@ -112,8 +115,8 @@ douyin-open-cli flow batch "<关键词>" 3 "<内容>" # 搜索 → 逐条评论
 
 | 变量 | 用途 |
 | --- | --- |
-| `DY_HOME` | 会话目录，默认 `~/.dy`（存 cookie 与验证票） |
-| `DY_ECDH_KEY` | 可选，覆盖发评论 HMAC 密钥；投稿等创作者域写接口可能需要。发评论已内置验证过的值 |
+| `DY_HOME` | 会话目录，默认 `~/.dy`（存 `profile.json` 与 `signing-key.json`） |
+| `DY_ECDH_KEY` | 可选，覆盖发评论 HMAC 密钥；优先从 `signing-key.json` 读，脚本内置值只是老账号兜底。投稿等创作者域写接口可能需要 |
 | `DY_COOKIE` | 直接传 cookie 串，优先于会话文件 |
 | `DY_MOBILE` | 手机号 |
 | `DY_SEC_SALT` | 覆盖 secsdk 内置盐（上游轮换后用） |

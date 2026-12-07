@@ -2,3 +2,5 @@ node_modules/
 .DS_Store
 *.log
 .dy/
+signing-key.json
+key.json

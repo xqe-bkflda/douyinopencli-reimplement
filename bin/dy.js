@@ -8,6 +8,7 @@
  *   dy login sms <手机号>           发送短信验证码
  *   dy login check <验证码>         校验验证码（产出二次验证票，写会话）
  *   dy login import <cookie文件>    导入现有 cookie
+ *   dy login import-key <导出json>  导入浏览器导出的私钥/ecdh_key（一次导入，永久重签）
  *   dy login status                 查登录态
  *
  * 读:
@@ -24,7 +25,7 @@
  *   dy search <关键词> [条数]       搜索（有 cookie 走登录态，无 cookie 回落 so.douyin）
  *   dy search www <类型> <关键词>   指定类型登录态搜索 video|user|general|image-text
  *
- * 写（需 DY_ECDH_KEY）:
+ * 写（纯 Node，签名材料来自会话，DY_ECDH_KEY 可覆盖）:
  *   dy comment <视频id> "<内容>" [验证票]          发评论
  *   dy reply <视频id> <评论cid> "<内容>" [验证票]  回复评论
  *   dy comment del <cid>                          删评论
@@ -38,12 +39,12 @@
  *   dy flow reply <视频id> <cid> "<内容>" [验证票]
  *   dy flow batch "<关键词>" <条数> "<内容>" [验证票]   搜索→逐条评论
  *
- * 自动回复（真实浏览器内，见 scripts/auto-reply.user.js）:
- *   dy flow auto-init              输出自动回复脚本 + ecdh_key 配对检查
+ * 自动回复（纯 Node，签名材料来自会话）:
+ *   dy flow auto-init              检查签名材料是否就绪
  *
  * 环境:
  *   DY_HOME      会话目录（默认 ~/.dy）
- *   DY_ECDH_KEY  HKDF 密钥 base64（写操作必须）
+ *   DY_ECDH_KEY  HKDF 密钥 base64（可选，覆盖会话里的 ecdh_key）
  *   DY_COOKIE    直接传 cookie 串（优先于会话文件）
  */
 const fs = require('fs');
@@ -68,7 +69,7 @@ function keyOf() {
 }
 const HELP = `dy — 抖音命令行（网页端接口，无浏览器，纯 node）
 
-登录:  login qr | poll | sms <手机号> | check <验证码> [mobile_ticket] | import <cookie文件> | status
+登录:  login qr | poll | sms <手机号> | check <验证码> [mobile_ticket] | import <cookie文件> | import-key <导出json> | set-uid <数字uid> | status
 读:    me | me posts [n] | profile <sec_uid> | posts <sec_uid> [n] | detail <视频id>
        history [n] | comments <视频id> [n] | replies <视频id> <cid> [n]
 搜索:  search <关键词> [n]              有 cookie 走登录态综合搜索，否则免登录（so.douyin）
@@ -76,10 +77,10 @@ const HELP = `dy — 抖音命令行（网页端接口，无浏览器，纯 node
 写:    comment <视频id> "<内容>" [验证票] | reply <视频id> <cid> "<内容>" [验证票] | comment del <cid>
 投稿:  upload <视频路径> | publish <vid> "<文案>" [标题]
 编排:  flow mine | flow reply <视频id> <cid> "<内容>" | flow batch "<关键词>" <条数> "<内容>"
-       flow auto-init                  输出浏览器内自动回复脚本位置 + ecdh_key 配对检查
+       flow auto-init                  检查签名材料是否就绪
 诊断:  salt [候选盐]                   校验 secsdk 内置盐是否仍被服务端接受
 
-环境:  DY_HOME=~/.dy  DY_ECDH_KEY=<写操作必需>  DY_COOKIE=  DY_MOBILE=  DY_SEC_SALT=
+环境:  DY_HOME=~/.dy  DY_ECDH_KEY=<可选覆盖>  DY_COOKIE=  DY_MOBILE=  DY_SEC_SALT=
 
 详细说明见 README.md 与 skills/douyin-open-cli/。
 `;
@@ -121,12 +122,23 @@ async function main() {
         const raw = fs.readFileSync(rest[0], 'utf8').replace(/\s+/g, ' ').trim();
         const prof = api.loadProfile(HOME_DIR); prof.cookie = raw; api.saveProfile(HOME_DIR, prof);
         OUT({ ok: true, keys: raw.split(';').length });
+      } else if (sub === 'import-key') {
+        const raw = fs.readFileSync(rest[0], 'utf8').trim();
+        const norm = api.normalizeSigningKey(raw);
+        const saved = api.saveSigningKey(HOME_DIR, norm);
+        OUT({ ok: true, path: api.signingKeyPath(HOME_DIR),
+          ecdhKey: !!saved.ecdh_key, privateKey: !!saved.ec_privateKey, importedAt: saved.importedAt });
+      } else if (sub === 'set-uid') {
+        const uid = String(rest[0] || '').trim();
+        if (!/^\d{6,25}$/.test(uid)) return OUT({ error: 'uid 必须是 6-25 位数字' });
+        api.saveSigningKey(HOME_DIR, { uid });
+        OUT({ ok: true, uid });
       } else if (sub === 'status') {
         const ck = cookieOf();
         if (!ck) return OUT({ loggedIn: false });
         try { const u = await api.profileSelf(ck); OUT({ loggedIn: !!u.nickname, nickname: u.nickname, uid: u.uid, followerCount: u.follower_count, awemeCount: u.aweme_count }); }
         catch (e) { OUT({ loggedIn: false, err: e.message.slice(0, 120) }); }
-      } else OUT({ usage: 'dy login qr|poll|sms|check|import|status' });
+      } else OUT({ usage: 'dy login qr|poll|sms|check|import|import-key|set-uid|status' });
 
     // ============ 读 ============
     } else if (cmd === 'me') {
@@ -257,17 +269,18 @@ async function main() {
         }
         OUT({ done: true, ok, fail });
       } else if (sub === 'auto-init') {
-        const script = path.join(__dirname, '..', 'scripts', 'auto-reply.user.js');
-        const key = process.env.DY_ECDH_KEY || '';
+        const sk = api.loadSigningKey(HOME_DIR);
+        const key = process.env.DY_ECDH_KEY || sk.ecdh_key || '';
         const keyOk = /^[A-Za-z0-9+/]{43}=$/.test(key);
         OUT({
-          ok: true,
-          script: script,
+          ok: !!key,
           ecdhKeySet: !!key,
           ecdhKeyFormatOk: keyOk,
+          hasPrivateKey: !!sk.ec_privateKey,
+          signingKeyPath: api.signingKeyPath(HOME_DIR),
           hint: key
-            ? '把 ECDH_KEY 填进脚本（换 session 必须重拿：live.douyin.com/ucenter/security/storage-bridge 的 security-sdk/s_sdk_sign_data_key/web_protect.ecdh_key），Via 里打开自己的视频页点「开始扫描」。'
-            : '写评论必须在真实浏览器里发（同 session 当场读票 + 配套 ecdh_key + HttpOnly sessionid），纯 Node 离线复现会被判跨设备重放 1205。设置 DY_ECDH_KEY 后重试本命令。',
+            ? '签名材料已就绪，纯 Node 发评论可用。私钥/ecdh_key 存在会话里，之后不需要浏览器。'
+            : '先登录并在浏览器装 dy-export-key.user.js，点「导出密钥」把 JSON 存成文件，再执行 dy login import-key <文件>。',
         });
       } else OUT({ usage: 'dy flow mine|reply|batch|auto-init' });
 
