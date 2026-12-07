@@ -111,6 +111,21 @@ douyin-open-cli login import <cookie文件>         # 导入现成 cookie
 douyin-open-cli login status                     # 查登录态
 ```
 
+### 扫码一直登录不上？用浏览器控制台导出
+
+扫码轮询常遇到 IP 级风控（`4031`/`err 7`），短信也常被 `2156` 挡下。这时换手动导出，一次成功：
+
+1. 在浏览器打开 `https://www.douyin.com` 并**登录你的账号**。
+2. 按 `F12` → 选 **Console（控制台）**。
+3. 打开 `scripts/dy-console-export.js`，把里面**全部内容**粘贴进控制台，回车。
+   - 控制台若提示 `allow pasting`，先输入 `allow pasting` 回车，再粘贴。
+4. 脚本会自动把结果**复制到剪贴板**（同时打印在控制台）。把整段内容**发给 AI**。
+5. AI 会据此生成 cookie 文件并导入：`douyin-open-cli login import <cookie文件>`，再用 `me` 验证。
+
+脚本抓的是 `document.cookie` + 相关 `localStorage` + `secure-store` 的 IndexedDB + storage-bridge 跨域存储（票、ts_sign、私钥、ecdh_key 都在里面）。
+
+> 说明：`sessionid` / `webid` / `ttwid` 是 HttpOnly，JS 读不到。脚本会在输出里列出缺哪些。如果后续 `me` 提示未登录，去 Network 面板点任意 `www.douyin.com` 请求，复制 Request Headers 里整行 `cookie:` 一起贴给 AI 即可。
+
 ### 签名材料（一次导出，之后纯 Node 永久重签）
 
 发评论用的 HMAC 密钥存在浏览器的跨域存储里，不在 cookie 中。想让某个账号长期稳定发评论，导一次即可：
